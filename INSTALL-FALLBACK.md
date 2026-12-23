@@ -28,11 +28,13 @@ CLOUDPANEL_REPO_FALLBACKS="https://backup.example.com/cloudpanel, file:///srv/cl
 
 Build a local mirror first (works offline when the public repo is down):
 ```sh
-./mirror-repo.sh /srv/cloudpanel-repo auto bookworm
-# Then either use it directly:
-CLOUDPANEL_REPO_ORIGIN="file:///srv/cloudpanel-repo" ./install.sh
-# or serve /srv/cloudpanel-repo over HTTP on your LAN and add its URL to
+./mirror-repo.sh cloudpanel-repo auto trixie
+# Optional 4th arg forces arch: ./mirror-repo.sh cloudpanel-repo auto bookworm amd64
+# Then either use it directly (absolute path):
+CLOUDPANEL_REPO_ORIGIN="file:///home/c4-yt/htdocs/yt.c4.lt/clp/cloudpanel-repo" ./install.sh
+# or serve cloudpanel-repo over HTTP on your LAN and add its URL to
 # CLOUDPANEL_REPO_FALLBACKS on every host you install.
 ```
+`mirror-repo.sh` places files directly in `DEST_DIR` (`key.gpg`, `dists/<codename>/`, `pool/`, no hostname subfolder) and only downloads metadata + `.deb` files for the chosen codename and architecture.
 
 Other environment variables: `DB_ENGINE`, `SWAP`, `CREATE_AMI`, `CLOUDPANEL_REPO_KEY_URL`, `CLOUDPANEL_REPO_REQUIRED_COMPONENTS`, `CLOUDPANEL_REPO_COMPONENTS`, `CLOUDPANEL_PUBLIC_IP`, `CLOUDPANEL_IP_SERVICE`.

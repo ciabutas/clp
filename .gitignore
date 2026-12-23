@@ -4,3 +4,4 @@
 /files/var/
 /files/.env.local
 /files/public/phpmyadmin/tmp/
+/cloudpanel-repo/
