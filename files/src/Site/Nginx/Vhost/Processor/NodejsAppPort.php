@@ -1,0 +1,2 @@
+<?php
+ namespace App\Site\Nginx\Vhost\Processor; class NodejsAppPort extends Processor { protected string $placeholder = "\x7b\173\x61\160\x70\x5f\160\x6f\x72\x74\175\175"; public function process(string $content) : string { goto dcd2f; e0747: $placeholderValue = $nodejsSettings->getPort(); goto Cdb2d; C8f6d: return $content; goto c958c; dcd2f: $nodejsSettings = $this->site->getNodejsSettings(); goto e0747; Cdb2d: $content = $this->replace($placeholderValue, $content); goto C8f6d; c958c: } }

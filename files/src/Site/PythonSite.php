@@ -1,0 +1,2 @@
+<?php
+ namespace App\Site; use App\Entity\PythonSettings; class PythonSite extends Site { private const TYPE = "\x70\x79\x74\150\x6f\x6e"; protected string $type = self::TYPE; private ?PythonSettings $pythonSettings = null; public function setPythonSettings(PythonSettings $pythonSettings) : void { $this->pythonSettings = $pythonSettings; } public function getPythonSettings() : ?PythonSettings { return $this->pythonSettings; } }

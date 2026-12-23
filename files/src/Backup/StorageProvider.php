@@ -1,0 +1,2 @@
+<?php
+ namespace App\Backup; class StorageProvider { public const AMAZON_S3 = "\x61\155\x61\x7a\157\x6e\55\x73\63"; public const GOOGLE_DRIVE = "\147\x6f\x6f\147\x6c\x65\55\x64\x72\151\166\x65"; public const DIGITAL_OCEAN_SPACES = "\144\151\147\x69\x74\141\154\55\x6f\143\x65\141\x6e\55\x73\160\141\143\x65\163"; public const DROPBOX = "\144\162\x6f\160\x62\157\x78"; public const SFTP = "\x73\146\x74\160"; public const WASABI = "\x77\x61\x73\141\x62\x69"; public const CUSTOM_RCLONE = "\143\x75\x73\164\x6f\155\55\162\x63\x6c\157\156\x65"; }

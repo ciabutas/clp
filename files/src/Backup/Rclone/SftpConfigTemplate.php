@@ -1,0 +1,2 @@
+<?php
+ namespace App\Backup\Rclone; class SftpConfigTemplate extends ConfigTemplate { private const TYPE = "\x73\x66\x74\160"; private const SHELL_TYPE = "\x75\x6e\x69\170"; private const DISABLE_HASH_CHECK = "\x74\x72\165\x65"; private array $defaultSettings = ["\164\171\x70\x65" => self::TYPE, "\x73\x68\145\x6c\154\x5f\x74\171\160\x65" => self::SHELL_TYPE, "\x64\x69\163\x61\142\154\145\x5f\150\141\x73\x68\143\x68\x65\143\x6b" => self::DISABLE_HASH_CHECK]; public function __construct() { $this->addSettings($this->defaultSettings); } }

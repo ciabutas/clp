@@ -1,0 +1,2 @@
+<?php
+ namespace App\Site\Ssl\Util; class Base64SafeEncoder { public function encode($input) : string { return str_replace("\x3d", '', strtr(base64_encode($input), "\x2b\x2f", "\x2d\137")); } public function decode($input) : string { goto D1c6d; D1c6d: $remainder = \strlen($input) % 4; goto Af819; Af819: if (!$remainder) { goto Edeb7; } goto f328f; C29ce: Edeb7: goto Bf349; Bf349: return base64_decode(strtr($input, "\x2d\137", "\x2b\x2f")); goto cd303; f328f: $padlen = 4 - $remainder; goto ce2e8; ce2e8: $input .= str_repeat("\x3d", $padlen); goto C29ce; cd303: } }

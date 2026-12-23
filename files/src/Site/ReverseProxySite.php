@@ -1,0 +1,2 @@
+<?php
+ namespace App\Site; class ReverseProxySite extends Site { private const TYPE = "\x72\x65\x76\145\162\x73\x65\x2d\x70\162\x6f\x78\x79"; protected string $type = self::TYPE; private ?string $reverseProxyUrl = null; public function setReverseProxyUrl(?string $reverseProxyUrl) : void { $this->reverseProxyUrl = $reverseProxyUrl; } public function getReverseProxyUrl() : ?string { return $this->reverseProxyUrl; } }

@@ -1,0 +1,2 @@
+<?php
+ namespace App\Util; class Retry { public static function retry(callable $fn, $retries = 2, $delay = 5) { beginning: try { return $fn(); } catch (\Exception $e) { goto B6089; B6089: if ($retries) { goto a8a6c; } goto b595e; d81ec: sleep($delay); goto a6171; b595e: throw $e; goto a5989; a5989: a8a6c: goto B432e; B432e: $retries--; goto a33b2; a33b2: if (!$delay) { goto E832b; } goto d81ec; a6171: E832b: goto bbb96; bbb96: goto beginning; goto Ff619; Ff619: } } }

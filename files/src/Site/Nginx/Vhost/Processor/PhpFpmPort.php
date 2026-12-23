@@ -1,0 +1,2 @@
+<?php
+ namespace App\Site\Nginx\Vhost\Processor; class PhpFpmPort extends Processor { protected string $placeholder = "\x7b\173\x70\150\160\x5f\x66\160\155\x5f\160\157\162\x74\x7d\x7d"; public function process(string $content) : string { goto ee721; ee721: $phpSettings = $this->site->getPhpSettings(); goto a67b6; Bb5fa: $content = $this->replace($placeholderValue, $content); goto F4962; a67b6: $placeholderValue = $phpSettings->getPoolPort(); goto Bb5fa; F4962: return $content; goto eb23a; eb23a: } }

@@ -1,0 +1,2 @@
+<?php
+ namespace App\Site\Nginx\Vhost\Processor; class PythonAppPort extends Processor { protected string $placeholder = "\173\173\141\160\160\137\x70\x6f\x72\164\175\x7d"; public function process(string $content) : string { goto F836c; F836c: $pythonSettings = $this->site->getPythonSettings(); goto c0fb9; c0fb9: $placeholderValue = $pythonSettings->getPort(); goto a218d; a218d: $content = $this->replace($placeholderValue, $content); goto e0b70; e0b70: return $content; goto fb075; fb075: } }

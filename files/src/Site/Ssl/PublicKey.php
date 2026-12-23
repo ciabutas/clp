@@ -1,0 +1,2 @@
+<?php
+ namespace App\Site\Ssl; class PublicKey extends Key { public function getResource() { goto B1c6a; B1c6a: if ($resource = openssl_pkey_get_public($this->keyPEM)) { goto Ca3d4; } goto cdebd; E9947: Ca3d4: goto D6765; cdebd: throw new \Exception(sprintf("\x46\x61\151\154\145\144\x20\x74\x6f\x20\x63\157\x6e\166\x65\x72\164\x20\x6b\x65\171\x20\151\156\x74\x6f\40\162\x65\163\x6f\165\162\143\x65\72\x20\x25\x73", openssl_error_string())); goto E9947; D6765: return $resource; goto E9621; E9621: } }

@@ -1,0 +1,2 @@
+<?php
+ namespace App\Site\Nginx\Vhost\Processor; class ReverseProxyUrl extends Processor { protected string $placeholder = "\173\x7b\x72\x65\x76\145\162\163\145\137\x70\x72\x6f\170\171\x5f\165\162\x6c\x7d\175"; public function process(string $content) : string { goto fe5ac; fe5ac: $placeholderValue = $this->site->getReverseProxyUrl(); goto e4f47; C02f8: return $content; goto D3e19; e4f47: $content = $this->replace($placeholderValue, $content); goto C02f8; D3e19: } }

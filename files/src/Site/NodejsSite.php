@@ -1,0 +1,2 @@
+<?php
+ namespace App\Site; use App\Entity\NodejsSettings; class NodejsSite extends Site { private const TYPE = "\x6e\157\144\x65\152\x73"; protected string $type = self::TYPE; private ?NodejsSettings $nodejsSettings = null; public function setNodejsSettings(NodejsSettings $nodejsSettings) : void { $this->nodejsSettings = $nodejsSettings; } public function getNodejsSettings() : ?NodejsSettings { return $this->nodejsSettings; } }

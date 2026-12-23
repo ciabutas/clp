@@ -1,0 +1,60 @@
+{
+	"name": "@xbs/filemanager",
+	"version": "9.1.6",
+	"description": "File Manager for Webix UI",
+	"main": "./codebase/filemanager.js",
+	"scripts": {
+		"cmd": "node ./scripts/cmd.js",
+		"start": "node ./scripts/cmd.js server",
+		"server": "node ./scripts/cmd.js server",
+		"build": "node ./scripts/cmd.js build -b \"/*\n@license\nWebix FileManager v.9.1.6\nThis software is covered by Webix Commercial License.\nUsage without proper license is prohibited.\n(c) XB Software Ltd.\n*/\"",
+		"lint": "eslint ./sources/"
+	},
+	"keywords": [
+		"webix",
+		"ui",
+		"widget",
+		"filemanager",
+		"files"
+	],
+	"license": "SEE LICENSE IN license.txt",
+	"devDependencies": {
+		"@rollup/plugin-alias": "^3.0.1",
+		"@rollup/plugin-replace": "^2.3.1",
+		"@rollup/plugin-typescript": "^3.0.0",
+		"archiver-promise": "^1.0.0",
+		"chalk": "^3.0.0",
+		"chokidar": "^3.3.1",
+		"commander": "^4.1.1",
+		"eslint": "^6.8.0",
+		"eslint-config-prettier": "^6.10.0",
+		"fs-extra": "^8.1.0",
+		"glob": "^7.1.6",
+		"husky": "^3.0.9",
+		"live-server": "^1.2.1",
+		"prettier": "1.18.2",
+		"pretty-quick": "^2.0.0",
+		"rollup": "^1.31.0",
+		"rollup-plugin-terser": "^5.2.0",
+		"sass": "^1.25.0",
+		"tslib": "^1.10.0",
+		"typescript": "^3.7.5",
+		"uglifycss": "^0.0.29"
+	},
+	"dependencies": {
+		"@wbx/view-codemirror-editor": "^5.48.4-d",
+		"@wbx/view-plyr": "^3.5.10-c",
+		"@xbs/webix-pro": "9.1.6",
+		"jet-hotkey": "^1.0.0",
+		"jet-restate": "^1.0.1",
+		"webix-jet": "2.2.0-beta3"
+	},
+	"publishConfig": {
+		"registry": "https://npm.webix.com"
+	},
+	"husky": {
+		"hooks": {
+			"pre-commit": "pretty-quick --staged"
+		}
+	}
+}
