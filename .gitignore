@@ -1,0 +1,6 @@
+# Local/runtime files (not needed in git; regenerate with composer install / cache:clear)
+/data/db.sq3
+/files/vendor/
+/files/var/
+/files/.env.local
+/files/public/phpmyadmin/tmp/
