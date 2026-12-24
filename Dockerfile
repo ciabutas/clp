@@ -1,0 +1,43 @@
+# CloudPanel v2 Symfony app (cloned from /home/clp/htdocs/app)
+# Single-container image: nginx + PHP 8.1-FPM + SQLite app DB.
+# Build: docker build -t clp-app:local .
+# Run:   docker compose up -d   (http://localhost:8080)
+
+FROM php:8.1-fpm-bookworm
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      nginx ca-certificates curl git unzip sqlite3 \
+      libicu-dev libzip-dev libpng-dev libjpeg62-turbo-dev libfreetype6-dev \
+      libxml2-dev libxslt1-dev libonig-dev \
+    && docker-php-ext-configure gd --with-freetype --with-jpeg \
+    && docker-php-ext-install -j"$(nproc)" \
+        pdo_sqlite sqlite3 intl zip bcmath gd exif pcntl soap xsl opcache \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
+COPY docker/nginx.conf /etc/nginx/sites-available/clp
+COPY docker/php.ini /usr/local/etc/php/conf.d/99-clp.ini
+COPY docker/entrypoint.sh /usr/local/bin/clp-entrypoint
+
+RUN rm -f /etc/nginx/sites-enabled/default \
+    && ln -s /etc/nginx/sites-available/clp /etc/nginx/sites-enabled/clp \
+    && chmod +x /usr/local/bin/clp-entrypoint
+
+WORKDIR /var/www/html
+COPY files/ /var/www/html/
+COPY data/db.sq3 /opt/clp-seed/db.sq3
+
+RUN mkdir -p var/cache var/log /data /run/php \
+    && composer dump-autoload --optimize --no-dev --no-scripts \
+    && chmod +x bin/console bin/clpctl \
+    && chown -R www-data:www-data var /data /run/php
+
+ENV APP_ENV=prod \
+    APP_DEBUG=false \
+    DATABASE_URL=sqlite:////data/db.sq3 \
+    CLP_LISTEN_PORT=80
+
+EXPOSE 80
+VOLUME ["/data"]
+ENTRYPOINT ["/usr/local/bin/clp-entrypoint"]

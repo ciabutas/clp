@@ -1,0 +1,10 @@
+.git
+.gitignore
+cloudpanel-repo/
+nginx/
+*.md
+install.sh
+mirror-repo.sh
+files/var/cache/*
+files/var/log/*
+files/public/phpmyadmin/tmp/*
