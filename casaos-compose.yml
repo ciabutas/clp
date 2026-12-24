@@ -1,0 +1,63 @@
+# CasaOS / ZimaOS custom-app compose file.
+# In CasaOS: Apps -> "+" (Install Custom App) -> Import from local file / URL,
+# or place this file as docker-compose.yml in your CasaOS AppStore Apps/<name>/ folder.
+# Built images come from the .gitea/workflows/docker-build.yml workflow.
+
+name: cloudpanel-clp
+
+services:
+  cloudpanel:
+    image: 192.168.0.5:3000/admin/clp:latest
+    container_name: clp-app
+    restart: unless-stopped
+    ports:
+      - target: 80
+        published: "8080"
+        protocol: tcp
+    volumes:
+      - clp-data:/data
+    environment:
+      APP_ENV: prod
+      APP_DEBUG: "false"
+      APP_SECRET: "${APP_SECRET:-a9cb07f5fe00bde78b322609c57533ae}"
+      DATABASE_URL: "sqlite:////data/db.sq3"
+    x-casaos:
+      ports:
+        - container: "80"
+          description:
+            en_US: Web UI HTTP port (open http://<host>:8080)
+      volumes:
+        - container: /data
+          description:
+            en_US: Persistent SQLite application database
+      envs:
+        - container: APP_SECRET
+          description:
+            en_US: Symfony APP_SECRET; change this for a real deployment
+
+volumes:
+  clp-data:
+
+x-casaos:
+  id: io.cloudpanel.clp
+  main: cloudpanel
+  index: /
+  port_map: "8080"
+  scheme: http
+  icon: https://yt.c4.lt/clp/files/public/assets/images/logo.svg
+  title:
+    en_US: CloudPanel
+  tagline:
+    en_US: Self-hosted CloudPanel web UI (Docker) with persistent SQLite database
+  description:
+    en_US: >
+      Containerized CloudPanel v2 Symfony web application (nginx + PHP 8.1-FPM + SQLite).
+      Note: this is the web UI/app only; host-level server management features require the native install.
+  author: c4-yt
+  developer: CloudPanel.io
+  category: Developer
+  architectures:
+    - amd64
+    - arm64
+  version: "2.5.4"
+  website: https://www.cloudpanel.io/
