@@ -61,6 +61,12 @@ if [ ! -w "$DEST_DIR" ]; then
 fi
 
 DEST_DIR=$(cd "$DEST_DIR" && pwd)
+# Allow the web server user to traverse parent directories and read the mirror.
+PARENT="$DEST_DIR"
+while [ "$PARENT" != "/" ] && [ "$PARENT" != "/home" ]; do
+  chmod o+x "$PARENT" 2>/dev/null || true
+  PARENT=$(dirname "$PARENT")
+done
 DIST_DIR="$DEST_DIR/dists/$CODENAME"
 LIST_FILE="$DEST_DIR/.deb-list"
 mkdir -p "$DIST_DIR"
@@ -147,6 +153,8 @@ while IFS= read -r REL; do
   printf "  [%d/%d] %s\n" "$COUNT" "$TOTAL" "$REL"
   fetch "$REL"
 done < "$LIST_FILE"
+
+chmod -R a+rX "$DEST_DIR"
 
 echo "Done. Mirror contents:"
 echo "  $DEST_DIR/key.gpg"
