@@ -40,6 +40,9 @@ if [ -n "${CLP_ADMIN_USER:-}" ] && [ -n "${CLP_ADMIN_EMAIL:-}" ] && [ -n "${CLP_
   chown www-data:www-data /data/db.sq3 2>/dev/null || true
 fi
 
+# Console commands above may have warmed cache as root; fix ownership for php-fpm (www-data).
+chown -R www-data:www-data /var/www/html/var /data /run/php
+
 # Allow host port customization for the container's nginx listener.
 sed -i "s/listen 80 default_server;/listen ${CLP_LISTEN_PORT:-80} default_server;/" \
   /etc/nginx/sites-available/clp
