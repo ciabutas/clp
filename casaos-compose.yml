@@ -1,9 +1,3 @@
-# CasaOS / ZimaOS custom-app compose file.
-# In CasaOS: Apps -> "+" (Install Custom App) -> Import from local file / URL,
-# or place this file as docker-compose.yml in your CasaOS AppStore Apps/<name>/ folder.
-# Built images come from .github/workflows/docker-build.yml (GHCR) or
-# .gitea/workflows/docker-build.yml (local Gitea registry).
-
 name: cloudpanel-clp
 services:
   cloudpanel:
@@ -30,15 +24,12 @@ services:
       - CLP_ADMIN_LAST_NAME=User
       - CLP_ADMIN_TIMEZONE=UTC
     hostname: clp-app
-    # Use the image from your registry:
-    #   GitHub (ghcr.io):        ghcr.io/ciabutas/clp:latest
-    #   Gitea (local registry):  192.168.0.5:3000/admin/clp:latest
     image: ghcr.io/ciabutas/clp:latest
     labels:
       icon: https://yt.c4.lt/clp/files/public/assets/images/logo-icon.svg
     ports:
       - target: 80
-        published: "8080"
+        published: "3080"
         protocol: tcp
     restart: unless-stopped
     volumes:
@@ -68,7 +59,7 @@ services:
       ports:
         - container: "80"
           description:
-            en_US: Web UI HTTP port (open http://<host>:8080)
+            en_US: Web UI HTTP port (open http://<host>:3080)
       volumes:
         - container: /data
           description:
@@ -160,7 +151,7 @@ x-casaos:
   index: /
   is_uncontrolled: false
   main: cloudpanel
-  port_map: "8080"
+  port_map: "3080"
   scheme: http
   store_app_id: cloudpanel-clp
   tagline:
