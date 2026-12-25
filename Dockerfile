@@ -11,7 +11,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libxml2-dev libxslt1-dev libonig-dev libsqlite3-dev \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
     && docker-php-ext-install -j"$(nproc)" \
-        pdo_sqlite intl zip bcmath gd exif pcntl soap xsl opcache \
+        pdo_mysql pdo_sqlite intl zip bcmath gd exif pcntl soap xsl opcache \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
@@ -29,7 +29,7 @@ COPY files/ /var/www/html/
 COPY data/db.sq3 /opt/clp-seed/db.sq3
 
 RUN mkdir -p var/cache var/log /data /run/php \
-    && composer dump-autoload --optimize --no-dev --no-scripts \
+    && COMPOSER_ALLOW_SUPERUSER=1 composer dump-autoload --optimize --no-dev --no-scripts --no-plugins \
     && chmod +x bin/console bin/clpctl \
     && chown -R www-data:www-data var /data /run/php
 

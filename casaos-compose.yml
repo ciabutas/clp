@@ -25,6 +25,9 @@ services:
       APP_DEBUG: "false"
       APP_SECRET: "${APP_SECRET:-a9cb07f5fe00bde78b322609c57533ae}"
       DATABASE_URL: "sqlite:////data/db.sq3"
+    depends_on:
+      mariadb:
+        condition: service_healthy
     x-casaos:
       ports:
         - container: "80"
@@ -33,14 +36,53 @@ services:
       volumes:
         - container: /data
           description:
-            en_US: Persistent SQLite application database
+            en_US: Persistent SQLite application database (CloudPanel internal DB)
       envs:
         - container: APP_SECRET
           description:
             en_US: Symfony APP_SECRET; change this for a real deployment
+        - container: DATABASE_URL
+          description:
+            en_US: CloudPanel internal DB. Default is SQLite in /data/db.sq3. For MySQL/MariaDB use e.g. mysql://clp:clp@db:3306/clp?serverVersion=mariadb-10.11
+
+  mariadb:
+    image: mariadb:10.11
+    container_name: clp-mariadb
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:-clp_root_change_me}"
+      MYSQL_DATABASE: "${MYSQL_DATABASE:-clp}"
+      MYSQL_USER: "${MYSQL_USER:-clp}"
+      MYSQL_PASSWORD: "${MYSQL_PASSWORD:-clp_change_me}"
+    volumes:
+      - clp-mariadb-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mariadb-admin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    x-casaos:
+      volumes:
+        - container: /var/lib/mysql
+          description:
+            en_US: MariaDB data directory (for hosted sites/apps databases)
+      envs:
+        - container: MYSQL_ROOT_PASSWORD
+          description:
+            en_US: MariaDB root password (change it)
+        - container: MYSQL_DATABASE
+          description:
+            en_US: Optional initial database name
+        - container: MYSQL_USER
+          description:
+            en_US: Optional initial database user
+        - container: MYSQL_PASSWORD
+          description:
+            en_US: Password for initial database user
 
 volumes:
   clp-data:
+  clp-mariadb-data:
 
 x-casaos:
   id: io.cloudpanel.clp
@@ -52,11 +94,13 @@ x-casaos:
   title:
     en_US: CloudPanel
   tagline:
-    en_US: Self-hosted CloudPanel web UI (Docker) with persistent SQLite database
+    en_US: Self-hosted CloudPanel web UI (Docker) with MariaDB for app databases
   description:
     en_US: >
-      Containerized CloudPanel v2 Symfony web application (nginx + PHP 8.1-FPM + SQLite).
-      Note: this is the web UI/app only; host-level server management features require the native install.
+      Containerized CloudPanel v2 Symfony web application (nginx + PHP 8.1-FPM).
+      Includes a MariaDB service for databases used by hosted sites/apps.
+      CloudPanel's own internal state is stored in a separate SQLite volume (/data/db.sq3).
+      Note: host-level server management features require the native install.
   author: c4-yt
   developer: CloudPanel.io
   category: Developer
