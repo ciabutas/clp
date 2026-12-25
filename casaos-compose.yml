@@ -1,13 +1,17 @@
 # CasaOS / ZimaOS custom-app compose file.
 # In CasaOS: Apps -> "+" (Install Custom App) -> Import from local file / URL,
 # or place this file as docker-compose.yml in your CasaOS AppStore Apps/<name>/ folder.
-# Built images come from the .gitea/workflows/docker-build.yml workflow.
+# Built images come from .github/workflows/docker-build.yml (GHCR) or
+# .gitea/workflows/docker-build.yml (local Gitea registry).
 
 name: cloudpanel-clp
 
 services:
   cloudpanel:
-    image: 192.168.0.5:3000/admin/clp:latest
+    # Use the image from your registry:
+    #   GitHub (ghcr.io):        ghcr.io/ciabutas/clp:latest
+    #   Gitea (local registry):  192.168.0.5:3000/admin/clp:latest
+    image: ghcr.io/ciabutas/clp:latest
     container_name: clp-app
     restart: unless-stopped
     ports:
