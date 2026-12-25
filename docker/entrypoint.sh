@@ -21,6 +21,25 @@ chown www-data:www-data /var/www/html/.env.local
 mkdir -p /var/www/html/var/cache /var/www/html/var/log /run/php
 chown -R www-data:www-data /var/www/html/var /run/php
 
+# Optional: bootstrap an admin user from environment variables (useful for CasaOS).
+if [ -n "${CLP_ADMIN_USER:-}" ] && [ -n "${CLP_ADMIN_EMAIL:-}" ] && [ -n "${CLP_ADMIN_PASSWORD:-}" ]; then
+  echo "[clp] Ensuring admin user '${CLP_ADMIN_USER}' exists..."
+  if php /var/www/html/bin/console user:list 2>/dev/null | grep -Fq "| ${CLP_ADMIN_USER} "; then
+    echo "[clp] User '${CLP_ADMIN_USER}' already exists, skipping creation."
+  else
+    php /var/www/html/bin/console user:add \
+      --userName="${CLP_ADMIN_USER}" \
+      --email="${CLP_ADMIN_EMAIL}" \
+      --firstName="${CLP_ADMIN_FIRST_NAME:-Admin}" \
+      --lastName="${CLP_ADMIN_LAST_NAME:-User}" \
+      --password="${CLP_ADMIN_PASSWORD}" \
+      --role='admin' \
+      --timezone="${CLP_ADMIN_TIMEZONE:-UTC}" \
+      --status='1' && echo "[clp] Admin user '${CLP_ADMIN_USER}' created." || echo "[clp] WARNING: failed to create admin user."
+  fi
+  chown www-data:www-data /data/db.sq3 2>/dev/null || true
+fi
+
 # Allow host port customization for the container's nginx listener.
 sed -i "s/listen 80 default_server;/listen ${CLP_LISTEN_PORT:-80} default_server;/" \
   /etc/nginx/sites-available/clp
