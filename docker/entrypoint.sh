@@ -55,26 +55,66 @@ else
   su -s /bin/sh www-data -c "cd /var/www/html && php bin/console doctrine:migrations:migrate --no-interaction --env=${APP_ENV:-prod}" >/dev/null 2>&1 || true
 fi
 
+# Ensure timezones exist (fixtures bundle is dev/test only; admin creation form needs them).
+cat > /tmp/clp-seed-timezones.php <<'PHP'
+<?php
+require 'vendor/autoload.php';
+$k = new App\Kernel($_SERVER['APP_ENV'] ?? $_ENV['APP_ENV'] ?? 'prod', (bool) ($_SERVER['APP_DEBUG'] ?? $_ENV['APP_DEBUG'] ?? false));
+$k->boot();
+$container = $k->getContainer();
+$em = $container->get('doctrine')->getManager();
+$c = (int) $em->getRepository(App\Entity\Timezone::class)->count([]);
+if ($c > 0) { exit(0); }
+foreach (timezone_identifiers_list() as $name) {
+    $tz = new App\Entity\Timezone();
+    $tz->setName($name);
+    $em->persist($tz);
+}
+$em->flush();
+echo 'seeded';
+PHP
+chown www-data:www-data /tmp/clp-seed-timezones.php
+if ! su -s /bin/sh www-data -c 'cd /var/www/html && php /tmp/clp-seed-timezones.php' >/tmp/clp-tz.out 2>/tmp/clp-tz.err; then
+  echo "[clp] WARNING: timezone seed/check failed (non-fatal)."
+fi
+if grep -q seeded /tmp/clp-tz.out 2>/dev/null; then
+  echo "[clp] Seeded timezones."
+fi
+rm -f /tmp/clp-tz.out /tmp/clp-tz.err /tmp/clp-seed-timezones.php
+
 # Optional: bootstrap an admin user from environment variables (useful for CasaOS).
-# Only runs when the DB was just initialized to avoid touching existing installs unexpectedly.
-if [ "$DB_NEEDS_INIT" = "1" ] && [ -n "${CLP_ADMIN_USER:-}" ] && [ -n "${CLP_ADMIN_EMAIL:-}" ] && [ -n "${CLP_ADMIN_PASSWORD:-}" ]; then
+# Runs on fresh DB init, or when no users exist yet (helps recovery after bad first boot).
+SHOULD_BOOTSTRAP_ADMIN=0
+if [ "$DB_NEEDS_INIT" = "1" ]; then
+  SHOULD_BOOTSTRAP_ADMIN=1
+else
+  cat > /tmp/clp-user-count.php <<'PHP'
+<?php
+require 'vendor/autoload.php';
+$k = new App\Kernel($_SERVER['APP_ENV'] ?? $_ENV['APP_ENV'] ?? 'prod', (bool) ($_SERVER['APP_DEBUG'] ?? $_ENV['APP_DEBUG'] ?? false));
+$k->boot();
+$em = $k->getContainer()->get('doctrine')->getManager();
+echo (int) $em->getRepository(App\Entity\User::class)->count([]);
+PHP
+  chown www-data:www-data /tmp/clp-user-count.php
+  USER_COUNT=$(su -s /bin/sh www-data -c 'cd /var/www/html && php /tmp/clp-user-count.php' 2>/dev/null || echo "")
+  rm -f /tmp/clp-user-count.php
+  if [ "$USER_COUNT" = "0" ]; then
+    SHOULD_BOOTSTRAP_ADMIN=1
+  fi
+fi
+if [ "$SHOULD_BOOTSTRAP_ADMIN" = "1" ] && [ -n "${CLP_ADMIN_USER:-}" ] && [ -n "${CLP_ADMIN_EMAIL:-}" ] && [ -n "${CLP_ADMIN_PASSWORD:-}" ]; then
   echo "[clp] Creating initial admin user '${CLP_ADMIN_USER}'..."
-  # Pass values via environment to avoid shell-quoting issues.
-  CLP_ADMIN_USER="$CLP_ADMIN_USER" \
-  CLP_ADMIN_EMAIL="$CLP_ADMIN_EMAIL" \
-  CLP_ADMIN_PASSWORD="$CLP_ADMIN_PASSWORD" \
-  CLP_ADMIN_FIRST_NAME="${CLP_ADMIN_FIRST_NAME:-Admin}" \
-  CLP_ADMIN_LAST_NAME="${CLP_ADMIN_LAST_NAME:-User}" \
-  CLP_ADMIN_TIMEZONE="${CLP_ADMIN_TIMEZONE:-UTC}" \
-  su -s /bin/sh www-data -c 'cd /var/www/html && php bin/console user:add \
-    --userName="$CLP_ADMIN_USER" \
-    --email="$CLP_ADMIN_EMAIL" \
-    --firstName="$CLP_ADMIN_FIRST_NAME" \
-    --lastName="$CLP_ADMIN_LAST_NAME" \
-    --password="$CLP_ADMIN_PASSWORD" \
-    --role=admin \
-    --timezone="$CLP_ADMIN_TIMEZONE" \
-    --status=1' && echo "[clp] Admin user '${CLP_ADMIN_USER}' created." || echo "[clp] WARNING: failed to create admin user."
+  # Pass args as positional params (expanded by root) to avoid su/env quoting issues.
+  if runuser -u www-data -- sh -c 'cd /var/www/html && exec php bin/console user:add \
+    --userName="$1" --email="$2" --firstName="$3" --lastName="$4" \
+    --password="$5" --role=admin --timezone="$6" --status=1' sh \
+    "$CLP_ADMIN_USER" "$CLP_ADMIN_EMAIL" "${CLP_ADMIN_FIRST_NAME:-Admin}" \
+    "${CLP_ADMIN_LAST_NAME:-User}" "$CLP_ADMIN_PASSWORD" "${CLP_ADMIN_TIMEZONE:-UTC}"; then
+    echo "[clp] Admin user '${CLP_ADMIN_USER}' created."
+  else
+    echo "[clp] WARNING: failed to create admin user (it may already exist, or DB is not ready)."
+  fi
 fi
 
 # Console commands may have warmed cache; ensure ownership for php-fpm (www-data).
