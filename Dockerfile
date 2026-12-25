@@ -8,7 +8,7 @@ FROM php:8.1-fpm-bookworm
 RUN apt-get update && apt-get install -y --no-install-recommends \
       nginx ca-certificates curl git unzip sqlite3 \
       libicu-dev libzip-dev libpng-dev libjpeg62-turbo-dev libfreetype6-dev \
-      libxml2-dev libxslt1-dev libonig-dev \
+      libxml2-dev libxslt1-dev libonig-dev libsqlite3-dev \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
     && docker-php-ext-install -j"$(nproc)" \
         pdo_sqlite sqlite3 intl zip bcmath gd exif pcntl soap xsl opcache \
