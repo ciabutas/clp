@@ -45,9 +45,10 @@ case "$DB_URL" in
 esac
 
 if [ "$DB_NEEDS_INIT" = "1" ]; then
-  # Create schema from migrations (fresh install).
-  su -s /bin/sh www-data -c "cd /var/www/html && php bin/console doctrine:migrations:migrate --no-interaction --env=${APP_ENV:-prod}" || \
-  su -s /bin/sh www-data -c "cd /var/www/html && php bin/console doctrine:schema:create --env=${APP_ENV:-prod}"
+  # Fresh install: create schema from entities, then mark migrations as executed.
+  su -s /bin/sh www-data -c "cd /var/www/html && php bin/console doctrine:schema:create --no-interaction --env=${APP_ENV:-prod}"
+  su -s /bin/sh www-data -c "cd /var/www/html && php bin/console doctrine:migrations:sync-metadata-storage --no-interaction --env=${APP_ENV:-prod}" >/dev/null 2>&1 || true
+  su -s /bin/sh www-data -c "cd /var/www/html && php bin/console doctrine:migrations:version --add --all --no-interaction --env=${APP_ENV:-prod}" >/dev/null 2>&1 || true
   echo "[clp] Database schema created."
 else
   # Best-effort migrations for existing DBs (safe when up-to-date).
@@ -58,15 +59,22 @@ fi
 # Only runs when the DB was just initialized to avoid touching existing installs unexpectedly.
 if [ "$DB_NEEDS_INIT" = "1" ] && [ -n "${CLP_ADMIN_USER:-}" ] && [ -n "${CLP_ADMIN_EMAIL:-}" ] && [ -n "${CLP_ADMIN_PASSWORD:-}" ]; then
   echo "[clp] Creating initial admin user '${CLP_ADMIN_USER}'..."
-  su -s /bin/sh www-data -c "cd /var/www/html && php bin/console user:add \
-    --userName='${CLP_ADMIN_USER}' \
-    --email='${CLP_ADMIN_EMAIL}' \
-    --firstName='${CLP_ADMIN_FIRST_NAME:-Admin}' \
-    --lastName='${CLP_ADMIN_LAST_NAME:-User}' \
-    --password='${CLP_ADMIN_PASSWORD}' \
-    --role='admin' \
-    --timezone='${CLP_ADMIN_TIMEZONE:-UTC}' \
-    --status='1'" && echo "[clp] Admin user '${CLP_ADMIN_USER}' created." || echo "[clp] WARNING: failed to create admin user."
+  # Pass values via environment to avoid shell-quoting issues.
+  CLP_ADMIN_USER="$CLP_ADMIN_USER" \
+  CLP_ADMIN_EMAIL="$CLP_ADMIN_EMAIL" \
+  CLP_ADMIN_PASSWORD="$CLP_ADMIN_PASSWORD" \
+  CLP_ADMIN_FIRST_NAME="${CLP_ADMIN_FIRST_NAME:-Admin}" \
+  CLP_ADMIN_LAST_NAME="${CLP_ADMIN_LAST_NAME:-User}" \
+  CLP_ADMIN_TIMEZONE="${CLP_ADMIN_TIMEZONE:-UTC}" \
+  su -s /bin/sh www-data -c 'cd /var/www/html && php bin/console user:add \
+    --userName="$CLP_ADMIN_USER" \
+    --email="$CLP_ADMIN_EMAIL" \
+    --firstName="$CLP_ADMIN_FIRST_NAME" \
+    --lastName="$CLP_ADMIN_LAST_NAME" \
+    --password="$CLP_ADMIN_PASSWORD" \
+    --role=admin \
+    --timezone="$CLP_ADMIN_TIMEZONE" \
+    --status=1' && echo "[clp] Admin user '${CLP_ADMIN_USER}' created." || echo "[clp] WARNING: failed to create admin user."
 fi
 
 # Console commands may have warmed cache; ensure ownership for php-fpm (www-data).
