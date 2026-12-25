@@ -26,7 +26,6 @@ RUN rm -f /etc/nginx/sites-enabled/default \
 
 WORKDIR /var/www/html
 COPY files/ /var/www/html/
-COPY data/db.sq3 /opt/clp-seed/db.sq3
 
 RUN mkdir -p var/cache var/log /data /run/php \
     && COMPOSER_ALLOW_SUPERUSER=1 composer dump-autoload --optimize --no-dev --no-scripts --no-plugins \

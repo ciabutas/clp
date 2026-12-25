@@ -8,3 +8,5 @@ mirror-repo.sh
 files/var/cache/*
 files/var/log/*
 files/public/phpmyadmin/tmp/*
+data/*.sq3
+data/*.db

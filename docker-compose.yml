@@ -9,8 +9,16 @@ services:
     environment:
       APP_ENV: prod
       APP_DEBUG: "false"
-      APP_SECRET: "${APP_SECRET:-a9cb07f5fe00bde78b322609c57533ae}"
+      APP_SECRET: "${APP_SECRET:-change-me-to-a-random-secret}"
       DATABASE_URL: "sqlite:////data/db.sq3"
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1,REMOTE_ADDR}
+      TRUSTED_HEADERS: ${TRUSTED_HEADERS:-x-forwarded-for,x-forwarded-host,x-forwarded-proto,x-forwarded-port,x-forwarded-prefix}
+      CLP_ADMIN_USER: ${CLP_ADMIN_USER:-}
+      CLP_ADMIN_EMAIL: ${CLP_ADMIN_EMAIL:-}
+      CLP_ADMIN_PASSWORD: ${CLP_ADMIN_PASSWORD:-}
+      CLP_ADMIN_FIRST_NAME: ${CLP_ADMIN_FIRST_NAME:-Admin}
+      CLP_ADMIN_LAST_NAME: ${CLP_ADMIN_LAST_NAME:-User}
+      CLP_ADMIN_TIMEZONE: ${CLP_ADMIN_TIMEZONE:-UTC}
     volumes:
       - clp-data:/data
     depends_on:

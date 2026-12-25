@@ -17,6 +17,8 @@ services:
       - APP_ENV=prod
       - APP_SECRET=change-me-to-a-random-secret
       - DATABASE_URL=sqlite:////data/db.sq3
+      - TRUSTED_PROXIES=127.0.0.1,REMOTE_ADDR
+      - TRUSTED_HEADERS=x-forwarded-for,x-forwarded-host,x-forwarded-proto,x-forwarded-port,x-forwarded-prefix
       - CLP_ADMIN_USER=admin
       - CLP_ADMIN_EMAIL=admin@example.com
       - CLP_ADMIN_PASSWORD=change-me-now
@@ -40,19 +42,22 @@ services:
       envs:
         - container: APP_SECRET
           description:
-            en_US: Symfony APP_SECRET; change this for a real deployment
+            en_US: Symfony APP_SECRET; change this for a real deployment (auto-generated on first boot if left as default)
         - container: DATABASE_URL
           description:
             en_US: "CloudPanel internal DB. Default is SQLite in /data/db.sq3. For MySQL/MariaDB use e.g. mysql://clp:clp_change_me@clp-mariadb:3306/clp?serverVersion=mariadb-10.11"
+        - container: TRUSTED_PROXIES
+          description:
+            en_US: Trusted reverse proxies for correct redirects/port handling (keep default for Docker/CasaOS)
         - container: CLP_ADMIN_USER
           description:
-            en_US: Initial admin username (created on first boot if missing)
+            en_US: Initial admin username (created on first boot only when DB is first initialized)
         - container: CLP_ADMIN_EMAIL
           description:
             en_US: Initial admin email
         - container: CLP_ADMIN_PASSWORD
           description:
-            en_US: Initial admin password (set before first start)
+            en_US: Initial admin password (set before first start; used only on first DB initialization)
         - container: CLP_ADMIN_TIMEZONE
           description:
             en_US: Initial admin timezone (e.g. UTC)

@@ -10,11 +10,21 @@ Containerizes the cloned Symfony app (`files/`) with nginx + PHP 8.1-FPM and a p
 cd /home/c4-yt/htdocs/yt.c4.lt/clp
 docker compose up -d --build
 ```
-Open `http://localhost:8080/` (redirects to `/login`). Use an existing user from the cloned DB (`data/db.sq3`), or create one inside the container:
+Open `http://localhost:8080/` (redirects to `/login`).
+
+On **first boot with an empty data volume**, the container creates a clean DB (no pre-seeded users/data). Set admin env vars before first start so you can log in:
+
 ```sh
+CLP_ADMIN_USER=admin CLP_ADMIN_EMAIL=admin@example.com CLP_ADMIN_PASSWORD='StrongPass!' docker compose up -d --build
+```
+
+Or manage users manually:
+```sh
+docker compose exec cloudpanel php bin/console user:list
 docker compose exec cloudpanel php bin/console user:add \
   --userName='admin' --email='admin@example.com' --firstName='Admin' --lastName='User' \
-  --password='YourPassword!' --role='admin' --timezone='UTC' --status='1'
+  --password='StrongPass!' --role='admin' --timezone='UTC' --status='1'
+docker compose exec cloudpanel php bin/console user:reset:password --userName='admin' --password='NewPass!'
 ```
 
 ## Configuration
@@ -24,12 +34,14 @@ Environment variables (set in `docker-compose.yml` or passed before `docker comp
 | `CLP_HTTP_PORT` | `8080` | Host port mapped to container port 80 |
 | `APP_ENV` | `prod` | Symfony environment |
 | `APP_DEBUG` | `false` | Symfony debug |
-| `APP_SECRET` | value from `.env` | Change for a real deployment |
-| `DATABASE_URL` | `sqlite:////data/db.sq3` | SQLite path inside container |
+| `APP_SECRET` | auto-generate on first boot if default/empty | Symfony secret (persisted to `/data/app.secret`) |
+| `DATABASE_URL` | `sqlite:////data/db.sq3` | DB DSN (SQLite default; can point to MariaDB/MySQL) |
+| `TRUSTED_PROXIES` | `127.0.0.1,REMOTE_ADDR` | Trust proxy/port-mapped ingress so redirects keep external port/scheme |
+| `CLP_ADMIN_USER/EMAIL/PASSWORD` | empty | Create initial admin only on first DB initialization |
 
 The entrypoint writes `/var/www/html/.env.local` on every start from these variables, so host paths from the original `.env` are never used.
 
-On first boot, `/data/db.sq3` is seeded from the image (`/opt/clp-seed/db.sq3`, copied from `data/db.sq3`). Data persists in the `clp-data` Docker volume across restarts/rebuilds.
+On first boot (when `/data/db.sq3` does not exist), the container creates a **clean** DB schema and optionally the initial admin user. No pre-populated DB is shipped in the image. Data persists in the `clp-data` Docker volume across restarts/rebuilds.
 
 ## Useful commands
 ```sh

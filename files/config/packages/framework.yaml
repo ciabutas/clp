@@ -4,6 +4,12 @@ framework:
 
     #csrf_protection: true
     http_method_override: false
+
+    # Trust reverse proxy / port-mapped ingress (Docker, CasaOS) so redirects keep host/port/scheme.
+    trusted_proxies: '%env(default::TRUSTED_PROXIES)%'
+    trusted_headers: ['x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-forwarded-port', 'x-forwarded-prefix']
+    router:
+        default_uri: '%env(default::DEFAULT_URI)%'
     #default_locale: 'de'
     translator:
         fallbacks: [ 'en' ]
