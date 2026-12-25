@@ -18,11 +18,22 @@ export APP_SECRET
 
 DB_URL="${DATABASE_URL:-sqlite:////data/db.sq3}"
 
+# Preserve app defaults required by Symfony container params.
+APP_VERSION_EFFECTIVE="${APP_VERSION:-}"
+if [ -z "$APP_VERSION_EFFECTIVE" ] && [ -f /var/www/html/.env ]; then
+  APP_VERSION_EFFECTIVE="$(grep '^APP_VERSION=' /var/www/html/.env | head -n1 | cut -d= -f2- | sed "s/^['\"]//;s/['\"]$//")"
+fi
+APP_VERSION_EFFECTIVE="${APP_VERSION_EFFECTIVE:-2.5.4}"
+
 # Generate .env.local pointing to the container's DB (env vars can override).
 cat > /var/www/html/.env.local <<EOF
 APP_ENV=${APP_ENV:-prod}
 APP_DEBUG=${APP_DEBUG:-false}
 APP_SECRET=${APP_SECRET}
+APP_VERSION='${APP_VERSION_EFFECTIVE}'
+APP_VHOST_GIT_REPOSITORY='${APP_VHOST_GIT_REPOSITORY:-https://github.com/cloudpanel-io/vhost-templates.git}'
+APP_VHOST_DIRECTORY='${APP_VHOST_DIRECTORY:-2-http3}'
+APP_HTTP3=${APP_HTTP3:-true}
 DATABASE_URL="${DB_URL}"
 TRUSTED_PROXIES=${TRUSTED_PROXIES:-127.0.0.1,REMOTE_ADDR}
 TRUSTED_HEADERS=${TRUSTED_HEADERS:-x-forwarded-for,x-forwarded-host,x-forwarded-proto,x-forwarded-port,x-forwarded-prefix}
