@@ -5,30 +5,48 @@
 # .gitea/workflows/docker-build.yml (local Gitea registry).
 
 name: cloudpanel-clp
-
 services:
   cloudpanel:
+    cpu_shares: 90
+    command: []
+    container_name: clp-app
+    depends_on:
+      mariadb:
+        condition: service_healthy
+        required: true
+    deploy:
+      resources:
+        limits:
+          memory: 4096M
+    environment:
+      - APP_DEBUG=false
+      - APP_ENV=prod
+      - APP_SECRET=change-me-to-a-random-secret
+      - DATABASE_URL=sqlite:////data/db.sq3
+    hostname: clp-app
     # Use the image from your registry:
     #   GitHub (ghcr.io):        ghcr.io/ciabutas/clp:latest
     #   Gitea (local registry):  192.168.0.5:3000/admin/clp:latest
     image: ghcr.io/ciabutas/clp:latest
-    container_name: clp-app
-    restart: unless-stopped
+    labels:
+      icon: https://yt.c4.lt/clp/files/public/assets/images/logo-icon.svg
     ports:
       - target: 80
         published: "8080"
         protocol: tcp
+    restart: unless-stopped
     volumes:
-      - clp-data:/data
-    environment:
-      APP_ENV: prod
-      APP_DEBUG: "false"
-      APP_SECRET: "${APP_SECRET:-a9cb07f5fe00bde78b322609c57533ae}"
-      DATABASE_URL: "sqlite:////data/db.sq3"
-    depends_on:
-      mariadb:
-        condition: service_healthy
+      - type: bind
+        source: /DATA/AppData/cloudpanel-clp/data
+        target: /data
     x-casaos:
+      envs:
+        - container: APP_SECRET
+          description:
+            en_US: Symfony APP_SECRET; change this for a real deployment
+        - container: DATABASE_URL
+          description:
+            en_US: "CloudPanel internal DB. Default is SQLite in /data/db.sq3. For MySQL/MariaDB use e.g. mysql://clp:clp_change_me@clp-mariadb:3306/clp?serverVersion=mariadb-10.11"
       ports:
         - container: "80"
           description:
@@ -37,35 +55,46 @@ services:
         - container: /data
           description:
             en_US: Persistent SQLite application database (CloudPanel internal DB)
-      envs:
-        - container: APP_SECRET
-          description:
-            en_US: Symfony APP_SECRET; change this for a real deployment
-        - container: DATABASE_URL
-          description:
-            en_US: CloudPanel internal DB. Default is SQLite in /data/db.sq3. For MySQL/MariaDB use e.g. mysql://clp:clp@db:3306/clp?serverVersion=mariadb-10.11
+    devices: []
+    cap_add: []
+    networks:
+      - cloudpanel
+    privileged: false
 
   mariadb:
-    image: mariadb:10.11
+    cpu_shares: 90
+    command: []
     container_name: clp-mariadb
-    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 4096M
     environment:
-      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:-clp_root_change_me}"
-      MYSQL_DATABASE: "${MYSQL_DATABASE:-clp}"
-      MYSQL_USER: "${MYSQL_USER:-clp}"
-      MYSQL_PASSWORD: "${MYSQL_PASSWORD:-clp_change_me}"
-    volumes:
-      - clp-mariadb-data:/var/lib/mysql
+      - MYSQL_DATABASE=clp
+      - MYSQL_PASSWORD=clp_change_me
+      - MYSQL_ROOT_PASSWORD=clp_root_change_me
+      - MYSQL_USER=clp
+    hostname: clp-mariadb
     healthcheck:
-      test: ["CMD-SHELL", "mariadb-admin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
-      interval: 10s
+      test:
+        - CMD-SHELL
+        - mariadb-admin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent
       timeout: 5s
+      interval: 10s
       retries: 10
+    image: mariadb:10.11
+    labels:
+      icon: https://yt.c4.lt/clp/files/public/assets/images/logo-icon.svg
+    ports:
+      - target: 3306
+        published: "3306"
+        protocol: tcp
+    restart: unless-stopped
+    volumes:
+      - type: bind
+        source: /DATA/AppData/cloudpanel-clp/mariadb
+        target: /var/lib/mysql
     x-casaos:
-      volumes:
-        - container: /var/lib/mysql
-          description:
-            en_US: MariaDB data directory (for hosted sites/apps databases)
       envs:
         - container: MYSQL_ROOT_PASSWORD
           description:
@@ -79,33 +108,47 @@ services:
         - container: MYSQL_PASSWORD
           description:
             en_US: Password for initial database user
+      volumes:
+        - container: /var/lib/mysql
+          description:
+            en_US: MariaDB data directory (for hosted sites/apps databases)
+    devices: []
+    cap_add: []
+    networks:
+      - cloudpanel
+    privileged: false
 
-volumes:
-  clp-data:
-  clp-mariadb-data:
+networks:
+  cloudpanel:
+    name: cloudpanel
 
 x-casaos:
-  id: io.cloudpanel.clp
-  main: cloudpanel
-  index: /
-  port_map: "8080"
-  scheme: http
-  icon: https://yt.c4.lt/clp/files/public/assets/images/logo-icon.svg
-  title:
-    en_US: CloudPanel
-  tagline:
-    en_US: Self-hosted CloudPanel web UI (Docker) with MariaDB for app databases
+  architectures:
+    - amd64
+    - arm64
+  author: c4-yt
+  category: Developer
   description:
     en_US: >
       Containerized CloudPanel v2 Symfony web application (nginx + PHP 8.1-FPM).
       Includes a MariaDB service for databases used by hosted sites/apps.
-      CloudPanel's own internal state is stored in a separate SQLite volume (/data/db.sq3).
-      Note: host-level server management features require the native install.
-  author: c4-yt
+      CloudPanel's own internal state is stored in a separate SQLite volume
+      (/data/db.sq3). Note: host-level server management features require the
+      native install.
   developer: CloudPanel.io
-  category: Developer
-  architectures:
-    - amd64
-    - arm64
+  hostname: ""
+  icon: https://yt.c4.lt/clp/files/public/assets/images/logo-icon.svg
+  id: io.cloudpanel.clp
+  index: /
+  is_uncontrolled: false
+  main: cloudpanel
+  port_map: "8080"
+  scheme: http
+  store_app_id: cloudpanel-clp
+  tagline:
+    en_US: Self-hosted CloudPanel web UI (Docker) with MariaDB for app databases
+  title:
+    custom: ""
+    en_US: CloudPanel
   version: "2.5.4"
   website: https://www.cloudpanel.io/
