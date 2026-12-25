@@ -90,7 +90,7 @@ x-casaos:
   index: /
   port_map: "8080"
   scheme: http
-  icon: https://yt.c4.lt/clp/files/public/assets/images/logo.svg
+  icon: https://yt.c4.lt/clp/files/public/assets/images/logo-icon.svg
   title:
     en_US: CloudPanel
   tagline:
