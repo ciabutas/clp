@@ -31,4 +31,19 @@ foreach (token_get_all($src) as $t) {
         $out .= $t;
     }
 }
+// /home is a symlink to /data/state/home in the Docker image, so path checks
+// must compare against the resolved home directory too.
+$out = str_replace(
+    [
+        'str_starts_with($file, $homeDirectory)',
+        'str_starts_with($realpathFile, $homeDirectory)',
+        'str_starts_with($resolvedTarget, $homeDirectory)',
+    ],
+    [
+        'str_starts_with($file, realpath($homeDirectory))',
+        'str_starts_with($realpathFile, realpath($homeDirectory))',
+        'str_starts_with($resolvedTarget, realpath($homeDirectory))',
+    ],
+    $out
+);
 file_put_contents($file, $out);

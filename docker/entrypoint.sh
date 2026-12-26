@@ -317,7 +317,9 @@ if [ "$SHOULD_BOOTSTRAP_ADMIN" = "1" ] && [ -n "${CLP_ADMIN_USER:-}" ] && [ -n "
 fi
 
 # Console commands may have warmed cache; ensure ownership for php-fpm (www-data).
-chown -R www-data:www-data /var/www/html/var /data /run/php 2>/dev/null || true
+# Do not chown /data/state: it holds site homes with their own owners.
+chown -R www-data:www-data /var/www/html/var /run/php 2>/dev/null || true
+chown www-data:www-data /data/db.sq3 /data/app.secret 2>/dev/null || true
 
 # Panel vhost listens on its own port inside the container (3080 by default),
 # leaving container ports 80/443 free for CloudPanel-generated site vhosts.

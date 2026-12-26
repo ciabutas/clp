@@ -73,6 +73,7 @@ COPY files/ /var/www/html/
 
 RUN php /tmp/patch-file-manager.php /var/www/html/public/file-manager/index.php \
     && php /tmp/patch-file-manager.php /var/www/html/public/file-manager/backend.php \
+    && php /tmp/patch-file-manager.php /var/www/html/public/file-manager/src/File/Manager.php \
     && rm -f /tmp/patch-file-manager.php \
     && chmod -R a+rX /var/www/html \
     && mkdir -p var/cache var/log var/sessions /data /run/php \
