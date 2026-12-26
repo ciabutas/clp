@@ -132,17 +132,6 @@ fi
 # Console commands may have warmed cache; ensure ownership for php-fpm (www-data).
 chown -R www-data:www-data /var/www/html/var /data /run/php 2>/dev/null || true
 
-# Pass key env vars to php-fpm workers (the master may not inherit them).
-cat >> /usr/local/etc/php-fpm.d/zz-clp.conf <<EOFCONF
-
-env[APP_ENV]="${APP_ENV:-prod}"
-env[APP_DEBUG]="${APP_DEBUG:-false}"
-env[DATABASE_URL]="${DB_URL}"
-env[APP_VERSION]="${APP_VERSION_EFFECTIVE}"
-env[TRUSTED_PROXIES]="${TRUSTED_PROXIES:-127.0.0.1,REMOTE_ADDR}"
-env[TRUSTED_HEADERS]="${TRUSTED_HEADERS:-x-forwarded-for,x-forwarded-host,x-forwarded-proto,x-forwarded-port,x-forwarded-prefix}"
-EOFCONF
-
 # Allow host port customization for the container's nginx listener.
 sed -i "s/listen 80 default_server;/listen ${CLP_LISTEN_PORT:-80} default_server;/" \
   /etc/nginx/sites-available/clp

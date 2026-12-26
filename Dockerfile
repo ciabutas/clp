@@ -23,12 +23,14 @@ COPY docker/entrypoint.sh /usr/local/bin/clp-entrypoint
 RUN rm -f /etc/nginx/sites-enabled/default \
     && ln -s /etc/nginx/sites-available/clp /etc/nginx/sites-enabled/clp \
     && chmod +x /usr/local/bin/clp-entrypoint \
-    && { echo '[global]'; echo 'daemonize = no'; echo ''; echo '[www]'; echo 'clear_env = no'; } > /usr/local/etc/php-fpm.d/zz-clp.conf
+    && { echo '[global]'; echo 'daemonize = no'; echo ''; echo '[www]'; echo 'clear_env = no'; } > /usr/local/etc/php-fpm.d/zz-clp.conf \
+    && sed -i '/^;clear_env = no/s/^;//' /usr/local/etc/php-fpm.d/www.conf
 
 WORKDIR /var/www/html
 COPY files/ /var/www/html/
 
-RUN mkdir -p var/cache var/log /data /run/php \
+RUN chmod -R a+rX /var/www/html \
+    && mkdir -p var/cache var/log /data /run/php \
     && COMPOSER_ALLOW_SUPERUSER=1 composer dump-autoload --optimize --no-dev --no-scripts --no-plugins \
     && chmod +x bin/console bin/clpctl \
     && chown -R www-data:www-data var /data /run/php
