@@ -3,3 +3,5 @@ docker/sudo-shim.sh text eol=lf
 docker/systemctl-shim.sh text eol=lf
 docker/nginx.conf text eol=lf
 docker/php.ini text eol=lf
+docker/sync-users.sh text eol=lf
+docker/patch-file-manager.php text eol=lf

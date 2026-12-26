@@ -39,4 +39,17 @@ if [ -n "$user" ] && [ "$user" != "root" ] && [ "$(id -u)" = "0" ] && command -v
   exec runuser -u "$user" -- "$@"
 fi
 
+# Persist site/SSH accounts after account management commands.
+case "$(basename "$1")" in
+  useradd|userdel|usermod|groupadd|groupdel|groupmod|gpasswd|chpasswd)
+    set +e
+    "$@"
+    rc=$?
+    if [ -x /usr/local/bin/clp-sync-users ]; then
+      /usr/local/bin/clp-sync-users >/dev/null 2>&1 || true
+    fi
+    exit $rc
+    ;;
+esac
+
 exec "$@"

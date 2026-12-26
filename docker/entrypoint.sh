@@ -1,9 +1,61 @@
 #!/bin/sh
 set -e
 
-mkdir -p /data /var/www/html/var/cache /var/www/html/var/log /run/php \
+# Persist CloudPanel-managed state in /data so sites survive container recreates:
+# site homes, site/SSH accounts, nginx vhosts/certs and PHP-FPM pools.
+STATE=/data/state
+mkdir -p "$STATE/home" "$STATE/etc" \
+  "$STATE/nginx/sites-available" "$STATE/nginx/sites-enabled" \
+  "$STATE/nginx/ssl-certificates" "$STATE/nginx/basic-auth" "$STATE/nginx/cloudflare"
+
+# Restore site/SSH accounts saved on a previous run.
+if [ -f "$STATE/etc/passwd" ]; then
+  for f in passwd group shadow gshadow; do
+    [ -f "$STATE/etc/$f" ] || continue
+    while IFS= read -r line; do
+      [ -n "$line" ] || continue
+      name=$(printf '%s' "$line" | cut -d: -f1)
+      grep -q "^${name}:" "/etc/$f" 2>/dev/null || printf '%s\n' "$line" >> "/etc/$f"
+    done < "$STATE/etc/$f"
+  done
+fi
+
+# /home -> persistent storage (seed existing contents once).
+if [ ! -L /home ]; then
+  cp -a /home/. "$STATE/home/" 2>/dev/null || true
+  rm -rf /home
+  ln -s "$STATE/home" /home
+fi
+
+# nginx config dirs -> persistent storage (seed existing contents once).
+for d in sites-available sites-enabled ssl-certificates basic-auth cloudflare; do
+  mkdir -p "/etc/nginx/$d"
+  if [ ! -L "/etc/nginx/$d" ]; then
+    cp -a "/etc/nginx/$d/." "$STATE/nginx/$d/" 2>/dev/null || true
+    rm -rf "/etc/nginx/$d"
+    ln -s "$STATE/nginx/$d" "/etc/nginx/$d"
+  fi
+done
+
+# PHP-FPM pool dirs -> persistent storage (seed existing contents once).
+for pool in /etc/php/*/fpm/pool.d; do
+  [ -d "$pool" ] || continue
+  ver=$(basename "$(dirname "$(dirname "$pool")")")
+  mkdir -p "$STATE/php-pools/$ver"
+  if [ ! -L "$pool" ]; then
+    cp -a "$pool/." "$STATE/php-pools/$ver/" 2>/dev/null || true
+    rm -rf "$pool"
+    ln -s "$STATE/php-pools/$ver" "$pool"
+  fi
+done
+
+mkdir -p /data /var/www/html/var/cache /var/www/html/var/log /var/www/html/var/sessions /run/php \
   /etc/nginx/ssl-certificates /etc/nginx/basic-auth /etc/nginx/cloudflare \
-  /etc/logrotate.d /home/clp/htdocs/app/files/public/.well-known/acme-challenge
+  /etc/logrotate.d /home/clp/htdocs/app/files/public/.well-known/acme-challenge \
+  /home/clp/htdocs/app/files/var
+
+# The File Manager reads Symfony sessions from the native host path.
+ln -sfn /var/www/html/var/sessions /home/clp/htdocs/app/files/var/sessions
 
 # Persist APP_SECRET so sessions/tokens are not invalidated by container recreates.
 SECRET_FILE=/data/app.secret

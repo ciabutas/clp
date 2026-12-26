@@ -49,6 +49,8 @@ COPY docker/php.ini /usr/local/etc/php/conf.d/99-clp.ini
 COPY docker/entrypoint.sh /usr/local/bin/clp-entrypoint
 COPY docker/sudo-shim.sh /usr/bin/sudo
 COPY docker/systemctl-shim.sh /usr/bin/systemctl
+COPY docker/sync-users.sh /usr/local/bin/clp-sync-users
+COPY docker/patch-file-manager.php /tmp/patch-file-manager.php
 
 # Bake official CloudPanel vhost templates (used by site creation: Generic, WordPress, etc.)
 ARG VHOST_TEMPLATES_REPO=https://github.com/cloudpanel-io/vhost-templates.git
@@ -61,7 +63,7 @@ RUN git clone --depth 1 --branch "$VHOST_TEMPLATES_REF" "$VHOST_TEMPLATES_REPO" 
 RUN rm -f /etc/nginx/sites-enabled/default /etc/nginx/sites-enabled/clp /etc/nginx/sites-enabled/clp.conf \
     && ln -s /etc/nginx/sites-available/clp /etc/nginx/sites-enabled/clp.conf \
     && sed -i 's/\r$//' /usr/local/bin/clp-entrypoint /usr/bin/sudo /usr/bin/systemctl \
-    && chmod +x /usr/local/bin/clp-entrypoint /usr/bin/sudo /usr/bin/systemctl \
+    && chmod +x /usr/local/bin/clp-entrypoint /usr/bin/sudo /usr/bin/systemctl /usr/local/bin/clp-sync-users \
     && sed -i 's/^user www-data;/user root;/' /etc/nginx/nginx.conf \
     && { echo '[global]'; echo 'daemonize = no'; echo ''; echo '[www]'; echo 'user = root'; echo 'group = root'; echo 'clear_env = no'; } > /usr/local/etc/php-fpm.d/zz-clp.conf \
     && sed -i '/^;clear_env = no/s/^;//' /usr/local/etc/php-fpm.d/www.conf
@@ -69,10 +71,15 @@ RUN rm -f /etc/nginx/sites-enabled/default /etc/nginx/sites-enabled/clp /etc/ngi
 WORKDIR /var/www/html
 COPY files/ /var/www/html/
 
-RUN chmod -R a+rX /var/www/html \
-    && mkdir -p var/cache var/log /data /run/php \
+RUN php /tmp/patch-file-manager.php /var/www/html/public/file-manager/index.php \
+    && php /tmp/patch-file-manager.php /var/www/html/public/file-manager/backend.php \
+    && rm -f /tmp/patch-file-manager.php \
+    && chmod -R a+rX /var/www/html \
+    && mkdir -p var/cache var/log var/sessions /data /run/php \
       /etc/nginx/ssl-certificates /etc/nginx/basic-auth /etc/nginx/cloudflare \
       /home/clp/htdocs/app/files/public/.well-known/acme-challenge \
+      /home/clp/htdocs/app/files/var \
+    && ln -sfn /var/www/html/var/sessions /home/clp/htdocs/app/files/var/sessions \
     && COMPOSER_ALLOW_SUPERUSER=1 composer dump-autoload --optimize --no-dev --no-scripts --no-plugins \
     && chmod +x bin/console bin/clpctl \
     && chown -R www-data:www-data var /data /run/php
