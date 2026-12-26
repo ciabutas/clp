@@ -137,5 +137,22 @@ sed -i "s/listen 80 default_server;/listen ${CLP_LISTEN_PORT:-80} default_server
   /etc/nginx/sites-available/clp
 
 echo "[clp] Starting php-fpm and nginx..."
-php-fpm -D
+# The panel runs as root in the container (same privilege as CloudPanel's sudo commands on a host).
+php-fpm -R -D
+
+# Start every PHP-FPM version installed from the CloudPanel repository.
+for php_conf in /etc/php/*/fpm/php-fpm.conf; do
+  [ -f "$php_conf" ] || continue
+  ver="$(basename "$(dirname "$(dirname "$php_conf")")")"
+  bin="/usr/sbin/php-fpm${ver}"
+  if [ -x "$bin" ]; then
+    "$bin" --daemonize --fpm-config "$php_conf" --pid "/run/php/php${ver}-fpm.pid" \
+      || echo "[clp] WARNING: could not start php-fpm${ver}"
+  fi
+done
+
+# Optional helper services shown on the Services page.
+redis-server --daemonize yes >/dev/null 2>&1 || echo "[clp] WARNING: could not start redis-server"
+/usr/bin/systemctl start varnish >/dev/null 2>&1 || echo "[clp] WARNING: could not start varnish"
+
 exec nginx -g 'daemon off;'

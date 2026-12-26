@@ -1,18 +1,43 @@
 # CloudPanel v2 Symfony app (cloned from /home/clp/htdocs/app)
-# Single-container image: nginx + PHP 8.1-FPM + SQLite app DB.
+# Single-container image: nginx + PHP-FPM + SQLite app DB.
+# Installs all PHP versions from the official CloudPanel repository (same as install.sh).
 # Build: docker build -t clp-app:local .
 # Run:   docker compose up -d   (http://localhost:8080)
 
 FROM php:8.1-fpm-bookworm
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-      nginx ca-certificates curl git unzip sqlite3 \
+ARG CLOUDPANEL_PHP_VERSIONS="7.1 7.2 7.3 7.4 8.0 8.1 8.2 8.3 8.4 8.5"
+
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends \
+      nginx ca-certificates curl git unzip sqlite3 gnupg procps netcat-openbsd redis-server \
       libicu-dev libzip-dev libpng-dev libjpeg62-turbo-dev libfreetype6-dev \
-      libxml2-dev libxslt1-dev libonig-dev libsqlite3-dev \
-    && docker-php-ext-configure gd --with-freetype --with-jpeg \
-    && docker-php-ext-install -j"$(nproc)" \
-        pdo_mysql pdo_sqlite intl zip bcmath gd exif pcntl soap xsl opcache \
-    && rm -rf /var/lib/apt/lists/*
+      libxml2-dev libxslt1-dev libonig-dev libsqlite3-dev; \
+    docker-php-ext-configure gd --with-freetype --with-jpeg; \
+    docker-php-ext-install -j"$(nproc)" \
+        pdo_mysql pdo_sqlite intl zip bcmath gd exif pcntl soap xsl opcache; \
+    if [ "$(dpkg --print-architecture)" = "arm64" ]; then \
+      ORIGIN="d2xpdm4jldf31f.cloudfront.net"; \
+    else \
+      ORIGIN="d17k9fuiwb52nc.cloudfront.net"; \
+    fi; \
+    rm -f /etc/apt/preferences.d/no-debian-php; \
+    curl -fsSL "https://${ORIGIN}/key.gpg" | gpg --yes --dearmor -o /etc/apt/trusted.gpg.d/cloudpanel-keyring.gpg; \
+    { \
+      echo "deb https://${ORIGIN}/ bookworm main"; \
+      for v in $CLOUDPANEL_PHP_VERSIONS; do echo "deb https://${ORIGIN}/ bookworm php-${v}"; done; \
+      echo "deb https://${ORIGIN}/ bookworm varnish-7"; \
+    } > /etc/apt/sources.list.d/cloudpanel.list; \
+    printf 'Package: *\nPin: origin %s\nPin-Priority: 1000\n' "$ORIGIN" > /etc/apt/preferences.d/00packages.cloudpanel.io.pref; \
+    apt-get update; \
+    for v in $CLOUDPANEL_PHP_VERSIONS; do \
+      PKGS="php${v}-cli php${v}-fpm php${v}-common php${v}-curl php${v}-mbstring php${v}-xml php${v}-zip php${v}-intl php${v}-gd php${v}-mysql php${v}-bcmath php${v}-soap php${v}-xsl php${v}-sqlite3"; \
+      if [ "$v" != "8.5" ]; then PKGS="$PKGS php${v}-opcache"; fi; \
+      apt-get install -y --no-install-recommends $PKGS; \
+    done; \
+    apt-get install -y --no-install-recommends varnish; \
+    rm -rf /var/lib/apt/lists/*
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
@@ -20,15 +45,14 @@ COPY docker/nginx.conf /etc/nginx/sites-available/clp
 COPY docker/php.ini /usr/local/etc/php/conf.d/99-clp.ini
 COPY docker/entrypoint.sh /usr/local/bin/clp-entrypoint
 COPY docker/sudo-shim.sh /usr/bin/sudo
+COPY docker/systemctl-shim.sh /usr/bin/systemctl
 
 RUN rm -f /etc/nginx/sites-enabled/default \
     && ln -s /etc/nginx/sites-available/clp /etc/nginx/sites-enabled/clp \
-    && sed -i 's/\r$//' /usr/local/bin/clp-entrypoint /usr/bin/sudo \
-    && chmod +x /usr/local/bin/clp-entrypoint /usr/bin/sudo \
-    && { echo '[global]'; echo 'daemonize = no'; echo ''; echo '[www]'; echo 'clear_env = no'; } > /usr/local/etc/php-fpm.d/zz-clp.conf \
-    && sed -i '/^;clear_env = no/s/^;//' /usr/local/etc/php-fpm.d/www.conf \
-    && PHP_VER="$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')" \
-    && mkdir -p "/etc/php/${PHP_VER}/fpm/pool.d" "/etc/php/${PHP_VER}/cli"
+    && sed -i 's/\r$//' /usr/local/bin/clp-entrypoint /usr/bin/sudo /usr/bin/systemctl \
+    && chmod +x /usr/local/bin/clp-entrypoint /usr/bin/sudo /usr/bin/systemctl \
+    && { echo '[global]'; echo 'daemonize = no'; echo ''; echo '[www]'; echo 'user = root'; echo 'group = root'; echo 'clear_env = no'; } > /usr/local/etc/php-fpm.d/zz-clp.conf \
+    && sed -i '/^;clear_env = no/s/^;//' /usr/local/etc/php-fpm.d/www.conf
 
 WORKDIR /var/www/html
 COPY files/ /var/www/html/
