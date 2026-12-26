@@ -16,6 +16,7 @@ services:
       - APP_DEBUG=false
       - APP_ENV=prod
       - APP_SECRET=change-me-to-a-random-secret
+      - APP_VERSION=2.5.4
       - DATABASE_URL=sqlite:////data/db.sq3
       - TRUSTED_PROXIES=127.0.0.1,REMOTE_ADDR
       - TRUSTED_HEADERS=x-forwarded-for,x-forwarded-host,x-forwarded-proto,x-forwarded-port,x-forwarded-prefix

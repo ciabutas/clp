@@ -22,7 +22,8 @@ COPY docker/entrypoint.sh /usr/local/bin/clp-entrypoint
 
 RUN rm -f /etc/nginx/sites-enabled/default \
     && ln -s /etc/nginx/sites-available/clp /etc/nginx/sites-enabled/clp \
-    && chmod +x /usr/local/bin/clp-entrypoint
+    && chmod +x /usr/local/bin/clp-entrypoint \
+    && { echo '[global]'; echo 'daemonize = no'; echo ''; echo '[www]'; echo 'clear_env = no'; } > /usr/local/etc/php-fpm.d/zz-clp.conf
 
 WORKDIR /var/www/html
 COPY files/ /var/www/html/
@@ -34,6 +35,7 @@ RUN mkdir -p var/cache var/log /data /run/php \
 
 ENV APP_ENV=prod \
     APP_DEBUG=false \
+    APP_VERSION='2.5.4' \
     DATABASE_URL=sqlite:////data/db.sq3 \
     CLP_LISTEN_PORT=80
 
