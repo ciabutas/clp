@@ -131,7 +131,6 @@ COMPONENTS="${COMPONENTS# }"
 
 : > "$LIST_FILE"
 for COMP in $COMPONENTS; do
-  fetch "dists/$CODENAME/$COMP/Release" || true
   for A in "${DEB_ARCHS[@]}"; do
     BIN_DIR="dists/$CODENAME/$COMP/binary-$A"
     PACKAGES_FILE=""
