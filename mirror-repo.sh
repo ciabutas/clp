@@ -1,64 +1,77 @@
 #!/bin/bash
-# Create a local apt mirror of the CloudPanel repository for a single OS release
-# and architecture, so installs/updates still work when the public repo is down.
+# Create a local apt mirror of the CloudPanel repository for one or more
+# architectures, so installs/updates still work when the public repo is down.
 #
 # Usage:
 #   ./mirror-repo.sh [DEST_DIR] [ORIGIN] [CODENAME] [DEB_ARCH]
 #
 # DEB_ARCH is one or more architectures, comma or space separated
-# (e.g. amd64, arm64, or "amd64 arm64"). Defaults to the host arch.
+# (e.g. amd64, arm64, or "amd64 arm64"). When omitted, both amd64 and arm64
+# are mirrored automatically, each into its own self-contained subdirectory:
+#   DEST_DIR/<arch>/key.gpg
+#   DEST_DIR/<arch>/dists/<codename>/...
+#   DEST_DIR/<arch>/pool/...   (.deb filenames already include the arch)
 #
 # Examples:
-#   ./mirror-repo.sh cloudpanel-repo auto trixie
-#   ./mirror-repo.sh /srv/cloudpanel-repo d17k9fuiwb52nc.cloudfront.net bookworm amd64
+#   ./mirror-repo.sh cloudpanel-repo auto trixie          # amd64 + arm64
+#   ./mirror-repo.sh /srv/cloudpanel-repo d17k... bookworm amd64
 #   ./mirror-repo.sh cloudpanel-repo auto bookworm amd64,arm64
 #
-# Result layout (directly inside DEST_DIR, no hostname subfolder):
-#   DEST_DIR/key.gpg
-#   DEST_DIR/dists/<codename>/InRelease
-#   DEST_DIR/dists/<codename>/<component>/binary-<arch>/Packages[.gz]
-#   DEST_DIR/pool/...   (.deb files for all requested archs; filenames include the arch)
+# With CloudPanel's public origins the archs are split:
+#   d17k9fuiwb52nc.cloudfront.net -> amd64 only
+#   d2xpdm4jldf31f.cloudfront.net -> arm64 only
+# so ORIGIN=auto picks the matching origin per arch automatically.
+#
+# Then run install.sh with one mirror per arch (apt picks the arch it needs):
+#   CLOUDPANEL_REPO_ORIGIN="file://$PWD/cloudpanel-repo/amd64,file://$PWD/cloudpanel-repo/arm64" ./install.sh
+# or serve each DEST_DIR/<arch> over HTTP and pass both URLs as fallbacks.
 #
 # Environment:
-#   CLOUDPANEL_REPO_URL        - override base URL (e.g. http://mirror.local/cloudpanel)
+#   CLOUDPANEL_REPO_URL        - override base URL (used for every arch)
 #   CLOUDPANEL_REPO_COMPONENTS - components to mirror (default: stable CloudPanel components)
 #   MIRROR_INCLUDE_DBGSYM=1    - also download -dbgsym/-dbg debug packages
-#
-# Then run install.sh with:
-#   CLOUDPANEL_REPO_ORIGIN="file:///absolute/path/to/DEST_DIR" ./install.sh
-# or serve DEST_DIR over HTTP and pass its URL via CLOUDPANEL_REPO_FALLBACKS.
 
 set -e
 
 DEST_DIR="${1:-/srv/cloudpanel-repo}"
 ORIGIN="${2:-auto}"
 CODENAME="${3:-$(. /etc/os-release; echo "$VERSION_CODENAME")}"
-case "$(uname -m)" in
-  x86_64) DEFAULT_ARCH="amd64" ;;
-  aarch64|arm64) DEFAULT_ARCH="arm64" ;;
-  *) DEFAULT_ARCH="$(uname -m)" ;;
-esac
-# One or more architectures, comma or space separated (default: host arch).
-RAW_ARCHS="${4:-$DEFAULT_ARCH}"
+
+# Default: mirror both amd64 and arm64 automatically.
+RAW_ARCHS="${4:-amd64 arm64}"
 DEB_ARCHS=()
 for A in $(echo "$RAW_ARCHS" | tr ',' ' '); do
   [ -n "$A" ] && DEB_ARCHS+=("$A")
 done
 [ ${#DEB_ARCHS[@]} -gt 0 ] || { echo "ERROR: no architecture specified" >&2; exit 1; }
+
 CLOUDPANEL_REPO_COMPONENTS="${CLOUDPANEL_REPO_COMPONENTS:-main nginx php-7.1 php-7.2 php-7.3 php-7.4 php-8.0 php-8.1 php-8.2 php-8.3 php-8.4 php-8.5 proftpd varnish-7}"
 
 for CMD in curl gzip awk; do
   command -v "$CMD" >/dev/null 2>&1 || { echo "ERROR: $CMD is required" >&2; exit 1; }
 done
 
+# Host-based default origin (fallback for unknown/unspecified archs).
 case "$(uname -m)" in
   aarch64|arm64) DEFAULT_ORIGIN="d2xpdm4jldf31f.cloudfront.net" ;;
   *) DEFAULT_ORIGIN="d17k9fuiwb52nc.cloudfront.net" ;;
 esac
-[ "$ORIGIN" = "auto" ] && ORIGIN="$DEFAULT_ORIGIN"
 
-BASE_URL="https://${ORIGIN}"
-[ -n "${CLOUDPANEL_REPO_URL:-}" ] && BASE_URL="${CLOUDPANEL_REPO_URL%/}"
+# Pick the CloudPanel origin that publishes a given architecture.
+arch_origin() {
+  case "$1" in
+    amd64) echo "d17k9fuiwb52nc.cloudfront.net" ;;
+    aarch64|arm64) echo "d2xpdm4jldf31f.cloudfront.net" ;;
+    *) echo "$DEFAULT_ORIGIN" ;;
+  esac
+}
+
+if [ -n "${CLOUDPANEL_REPO_URL:-}" ]; then
+  BASE_URL="${CLOUDPANEL_REPO_URL%/}"
+  URL_OVERRIDE=1
+else
+  URL_OVERRIDE=0
+fi
 
 if ! mkdir -p "$DEST_DIR"; then
   echo "ERROR: Cannot create destination directory: $DEST_DIR" >&2
@@ -69,23 +82,13 @@ if [ ! -w "$DEST_DIR" ]; then
   echo "Fix permissions (e.g. sudo chown -R $(id -un):$(id -gn) \"$DEST_DIR\") or choose another directory." >&2
   exit 1
 fi
-
 DEST_DIR=$(cd "$DEST_DIR" && pwd)
-# Allow the web server user to traverse parent directories and read the mirror.
-PARENT="$DEST_DIR"
-while [ "$PARENT" != "/" ] && [ "$PARENT" != "/home" ]; do
-  chmod o+x "$PARENT" 2>/dev/null || true
-  PARENT=$(dirname "$PARENT")
-done
-DIST_DIR="$DEST_DIR/dists/$CODENAME"
-LIST_FILE="$DEST_DIR/.deb-list"
-mkdir -p "$DIST_DIR"
-trap 'rm -f "$LIST_FILE" "$DEST_DIR"/*.tmp 2>/dev/null || true' EXIT
 
+# MIRROR_DIR and BASE_URL are set per-arch below; fetch() uses them.
 fetch()
 {
   local REL="$1"
-  local OUT="$DEST_DIR/$REL"
+  local OUT="$MIRROR_DIR/$REL"
   mkdir -p "$(dirname "$OUT")"
   if [ -s "$OUT" ]; then
     return 0
@@ -95,43 +98,59 @@ fetch()
   mv "$OUT.tmp" "$OUT"
 }
 
-echo "Mirroring $BASE_URL ($CODENAME/${DEB_ARCHS[*]}) into $DEST_DIR"
-fetch "key.gpg"
-
-RELEASE_FILE=""
-for CANDIDATE in "InRelease" "Release"; do
-  if fetch "dists/$CODENAME/$CANDIDATE"; then
-    RELEASE_FILE="$CANDIDATE"
-    break
-  fi
-done
-[ -n "$RELEASE_FILE" ] || { echo "ERROR: No InRelease/Release found at $BASE_URL/dists/$CODENAME/" >&2; exit 1; }
-
-REPO_COMPONENTS=$(awk -F': *' '$1=="Components"{print $2; exit}' "$DIST_DIR/$RELEASE_FILE")
-ARCHS=$(awk -F': *' '$1=="Architectures"{print $2; exit}' "$DIST_DIR/$RELEASE_FILE")
-[ -n "$REPO_COMPONENTS" ] || { echo "ERROR: Cannot read Components from $RELEASE_FILE" >&2; exit 1; }
+GRAND_TOTAL=0
 for A in "${DEB_ARCHS[@]}"; do
+  MIRROR_DIR="$DEST_DIR/$A"
+  if [ "$URL_OVERRIDE" = "1" ]; then
+    : # BASE_URL already set from CLOUDPANEL_REPO_URL
+  else
+    BASE_URL="https://$(arch_origin "$A")"
+  fi
+
+  mkdir -p "$MIRROR_DIR"
+  if [ ! -w "$MIRROR_DIR" ]; then
+    echo "ERROR: $MIRROR_DIR is not writable by $(id -un)." >&2
+    exit 1
+  fi
+
+  echo "Mirroring $BASE_URL ($CODENAME/$A) into $MIRROR_DIR"
+  DIST_DIR="$MIRROR_DIR/dists/$CODENAME"
+  LIST_FILE="$MIRROR_DIR/.deb-list"
+  mkdir -p "$DIST_DIR"
+  : > "$LIST_FILE"
+
+  fetch "key.gpg"
+
+  RELEASE_FILE=""
+  for CANDIDATE in "InRelease" "Release"; do
+    if fetch "dists/$CODENAME/$CANDIDATE"; then
+      RELEASE_FILE="$CANDIDATE"
+      break
+    fi
+  done
+  [ -n "$RELEASE_FILE" ] || { echo "ERROR: No InRelease/Release found at $BASE_URL/dists/$CODENAME/" >&2; exit 1; }
+
+  REPO_COMPONENTS=$(awk -F': *' '$1=="Components"{print $2; exit}' "$DIST_DIR/$RELEASE_FILE")
+  ARCHS=$(awk -F': *' '$1=="Architectures"{print $2; exit}' "$DIST_DIR/$RELEASE_FILE")
+  [ -n "$REPO_COMPONENTS" ] || { echo "ERROR: Cannot read Components from $RELEASE_FILE" >&2; exit 1; }
   if [ -n "$ARCHS" ] && ! echo "$ARCHS" | tr ' ' '\n' | grep -qx "$A"; then
     echo "ERROR: $BASE_URL does not publish architecture $A (available: $ARCHS)" >&2
     exit 1
   fi
-done
 
-[ "$RELEASE_FILE" = "InRelease" ] && fetch "dists/$CODENAME/Release.gpg" || true
+  [ "$RELEASE_FILE" = "InRelease" ] && fetch "dists/$CODENAME/Release.gpg" || true
 
-# Intersect requested stable components with what the repo publishes.
-COMPONENTS=""
-for COMP in $CLOUDPANEL_REPO_COMPONENTS; do
-  if echo "$REPO_COMPONENTS" | tr ' ' '\n' | grep -qx "$COMP"; then
-    COMPONENTS="$COMPONENTS $COMP"
-  fi
-done
-COMPONENTS="${COMPONENTS# }"
-[ -z "$COMPONENTS" ] && COMPONENTS="$REPO_COMPONENTS"
+  # Intersect requested stable components with what the repo publishes.
+  COMPONENTS=""
+  for COMP in $CLOUDPANEL_REPO_COMPONENTS; do
+    if echo "$REPO_COMPONENTS" | tr ' ' '\n' | grep -qx "$COMP"; then
+      COMPONENTS="$COMPONENTS $COMP"
+    fi
+  done
+  COMPONENTS="${COMPONENTS# }"
+  [ -z "$COMPONENTS" ] && COMPONENTS="$REPO_COMPONENTS"
 
-: > "$LIST_FILE"
-for COMP in $COMPONENTS; do
-  for A in "${DEB_ARCHS[@]}"; do
+  for COMP in $COMPONENTS; do
     BIN_DIR="dists/$CODENAME/$COMP/binary-$A"
     PACKAGES_FILE=""
     for CANDIDATE in "Packages.gz" "Packages"; do
@@ -150,29 +169,34 @@ for COMP in $COMPONENTS; do
       awk '/^Filename: /{print $2}' "$DIST_DIR/$COMP/binary-$A/Packages" >> "$LIST_FILE"
     fi
   done
-done
 
-sort -u "$LIST_FILE" -o "$LIST_FILE"
-if [ "${MIRROR_INCLUDE_DBGSYM:-0}" != "1" ]; then
-  grep -v -- '-dbgsym_\|-dbg_' "$LIST_FILE" > "$LIST_FILE.filtered" || true
-  mv "$LIST_FILE.filtered" "$LIST_FILE"
-fi
-TOTAL=$(grep -c . "$LIST_FILE" || true)
-echo "Downloading $TOTAL package files..."
-COUNT=0
-while IFS= read -r REL; do
-  [ -n "$REL" ] || continue
-  COUNT=$((COUNT + 1))
-  printf "  [%d/%d] %s\n" "$COUNT" "$TOTAL" "$REL"
-  fetch "$REL"
-done < "$LIST_FILE"
+  sort -u "$LIST_FILE" -o "$LIST_FILE"
+  if [ "${MIRROR_INCLUDE_DBGSYM:-0}" != "1" ]; then
+    grep -v -- '-dbgsym_\|-dbg_' "$LIST_FILE" > "$LIST_FILE.filtered" || true
+    mv "$LIST_FILE.filtered" "$LIST_FILE"
+  fi
+  TOTAL=$(grep -c . "$LIST_FILE" || true)
+  echo "Downloading $TOTAL package files for $A..."
+  COUNT=0
+  while IFS= read -r REL; do
+    [ -n "$REL" ] || continue
+    COUNT=$((COUNT + 1))
+    printf "  [%d/%d] %s\n" "$COUNT" "$TOTAL" "$REL"
+    fetch "$REL"
+  done < "$LIST_FILE"
+
+  chmod -R a+rX "$MIRROR_DIR"
+  GRAND_TOTAL=$((GRAND_TOTAL + TOTAL))
+  echo "Done arch $A: $TOTAL packages in $MIRROR_DIR"
+done
 
 chmod -R a+rX "$DEST_DIR"
 
-echo "Done. Mirror contents:"
-echo "  $DEST_DIR/key.gpg"
-echo "  $DEST_DIR/dists/$CODENAME/"
-echo "  $DEST_DIR/pool/ ($TOTAL .deb files)"
+echo "Done. Mirrors ($GRAND_TOTAL packages total):"
+for A in "${DEB_ARCHS[@]}"; do
+  echo "  $DEST_DIR/$A/"
+done
 echo ""
-echo "Use CLOUDPANEL_REPO_ORIGIN=\"file://$DEST_DIR\" with install.sh,"
-echo "or serve $DEST_DIR via nginx/http and pass it in CLOUDPANEL_REPO_FALLBACKS."
+echo "Use one mirror per arch with install.sh (apt picks the arch it needs):"
+echo "  CLOUDPANEL_REPO_ORIGIN=\"file://$DEST_DIR/amd64,file://$DEST_DIR/arm64\" ./install.sh"
+echo "or serve each DEST_DIR/<arch> over HTTP and pass both URLs as fallbacks."
