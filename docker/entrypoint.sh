@@ -94,6 +94,109 @@ if grep -q seeded /tmp/clp-tz.out 2>/dev/null; then
 fi
 rm -f /tmp/clp-tz.out /tmp/clp-tz.err /tmp/clp-seed-timezones.php
 
+# Seed vhost templates so site creation works (e.g. "Generic" template).
+# Prefer bundled clone from https://github.com/cloudpanel-io/vhost-templates (baked into image at /opt/vhost-templates).
+# Falls back to local flat files in files/resources/nginx/vhost_template/.
+cat > /tmp/clp-seed-vhost-templates.php <<'PHP'
+<?php
+require 'vendor/autoload.php';
+$k = new App\Kernel($_SERVER['APP_ENV'] ?? $_ENV['APP_ENV'] ?? 'prod', (bool) ($_SERVER['APP_DEBUG'] ?? $_ENV['APP_DEBUG'] ?? false));
+$k->boot();
+$em = $k->getContainer()->get('doctrine')->getManager();
+$repo = $em->getRepository(App\Entity\VhostTemplate::class);
+
+function upsertTemplate($em, $repo, string $name, string $content, array $meta): bool {
+    $existing = $repo->findOneBy(['name' => $name]);
+    if ($existing) {
+        return false;
+    }
+    $tpl = new App\Entity\VhostTemplate();
+    $tpl->setName($name);
+    $tpl->setTemplate($content);
+    $tpl->setRootDirectory($meta['rootDirectory'] ?? null);
+    $tpl->setPhpVersion($meta['phpVersion'] ?? null);
+    $tpl->setType(App\Entity\VhostTemplate::TYPE_SYSTEM);
+    if (isset($meta['varnishCacheSettings']) && !empty($meta['varnishCacheSettings'])) {
+        $tpl->setVarnishCacheSettings(json_encode($meta['varnishCacheSettings']));
+    }
+    $em->persist($tpl);
+    return true;
+}
+
+$seeded = 0;
+$bundled = '/opt/vhost-templates/v2';
+if (is_dir($bundled)) {
+    foreach (scandir($bundled) as $app) {
+        if ($app === '.' || $app === '..') continue;
+        $appDir = $bundled . '/' . $app;
+        if (!is_dir($appDir)) continue;
+        foreach (scandir($appDir) as $file) {
+            if ($file === '.' || $file === '..') continue;
+            $path = $appDir . '/' . $file;
+            if (!is_file($path)) continue;
+            $raw = file_get_contents($path);
+            $meta = [];
+            $content = $raw;
+            $lines = preg_split("/\r?\n/", $raw);
+            if (isset($lines[0]) && str_starts_with(trim($lines[0]), '#{')) {
+                $meta = json_decode(trim(substr(trim($lines[0]), 1)), true) ?: [];
+                array_shift($lines);
+                $content = ltrim(implode("\n", $lines), "\n");
+            } elseif (preg_match('/^#\s*(\{.*\})\s*$/m', $raw, $m)) {
+                $meta = json_decode($m[1], true) ?: [];
+                $content = ltrim(preg_replace('/^#\s*\{.*\}\s*$/m', '', $raw, 1), "\n");
+            }
+            $name = $file;
+            if (upsertTemplate($em, $repo, $name, $content, $meta)) {
+                $seeded++;
+                echo "seeded:$name\n";
+            }
+        }
+    }
+}
+
+// Fallback: flat local templates (resources/nginx/vhost_template/*.conf-like files with metadata)
+$flat = '/var/www/html/resources/nginx/vhost_template';
+if (is_dir($flat)) {
+    foreach (scandir($flat) as $file) {
+        if ($file === '.' || $file === '..') continue;
+        $path = $flat . '/' . $file;
+        if (!is_file($path)) continue;
+        $raw = file_get_contents($path);
+        $meta = [];
+        $content = $raw;
+        $lines = preg_split("/\r?\n/", $raw);
+        if (isset($lines[0]) && str_starts_with(trim($lines[0]), '#{')) {
+            $meta = json_decode(trim(substr(trim($lines[0]), 1)), true) ?: [];
+            array_shift($lines);
+            $content = ltrim(implode("\n", $lines), "\n");
+        }
+        $name = $meta['name'] ?? ucfirst($file);
+        // Only seed known site-creation templates from flat dir; skip infra templates like redirect/custom-domain
+        if (!in_array($name, ['Generic', 'Static', 'Nodejs', 'Python', 'ReverseProxy', 'Wordpress', 'WordPress'], true)) {
+            continue;
+        }
+        if (upsertTemplate($em, $repo, $name, $content, $meta)) {
+            $seeded++;
+            echo "seeded:$name\n";
+        }
+    }
+}
+
+$em->flush();
+echo "done:$seeded\n";
+PHP
+chown www-data:www-data /tmp/clp-seed-vhost-templates.php
+if ! su -s /bin/sh www-data -c "cd /var/www/html && DATABASE_URL='$DB_URL' php /tmp/clp-seed-vhost-templates.php" >/tmp/clp-vt.out 2>/tmp/clp-vt.err; then
+  echo "[clp] WARNING: vhost template seed failed (non-fatal)."
+  cat /tmp/clp-vt.err 2>/dev/null | head -10
+fi
+if grep -q '^seeded:' /tmp/clp-vt.out 2>/dev/null; then
+  echo "[clp] Seeded vhost templates."
+  grep '^seeded:' /tmp/clp-vt.out | sed 's/^/[clp]   /' | head -10
+fi
+rm -f /tmp/clp-vt.out /tmp/clp-vt.err /tmp/clp-seed-vhost-templates.php
+
 # Optional: bootstrap an admin user from environment variables (useful for CasaOS).
 # Runs on fresh DB init, or when no users exist yet (helps recovery after bad first boot).
 SHOULD_BOOTSTRAP_ADMIN=0

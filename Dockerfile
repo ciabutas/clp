@@ -47,6 +47,12 @@ COPY docker/entrypoint.sh /usr/local/bin/clp-entrypoint
 COPY docker/sudo-shim.sh /usr/bin/sudo
 COPY docker/systemctl-shim.sh /usr/bin/systemctl
 
+# Bake official CloudPanel vhost templates (used by site creation: Generic, WordPress, etc.)
+ARG VHOST_TEMPLATES_REPO=https://github.com/cloudpanel-io/vhost-templates.git
+ARG VHOST_TEMPLATES_REF=master
+RUN git clone --depth 1 --branch "$VHOST_TEMPLATES_REF" "$VHOST_TEMPLATES_REPO" /opt/vhost-templates \
+    && rm -rf /opt/vhost-templates/.git
+
 RUN rm -f /etc/nginx/sites-enabled/default \
     && ln -s /etc/nginx/sites-available/clp /etc/nginx/sites-enabled/clp \
     && sed -i 's/\r$//' /usr/local/bin/clp-entrypoint /usr/bin/sudo /usr/bin/systemctl \
