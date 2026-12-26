@@ -1,7 +1,9 @@
 #!/bin/sh
 set -e
 
-mkdir -p /data /var/www/html/var/cache /var/www/html/var/log /run/php
+mkdir -p /data /var/www/html/var/cache /var/www/html/var/log /run/php \
+  /etc/nginx/ssl-certificates /etc/nginx/basic-auth /etc/nginx/cloudflare \
+  /etc/logrotate.d /home/clp/htdocs/app/files/public/.well-known/acme-challenge
 
 # Persist APP_SECRET so sessions/tokens are not invalidated by container recreates.
 SECRET_FILE=/data/app.secret

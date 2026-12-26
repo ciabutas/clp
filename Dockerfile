@@ -65,6 +65,8 @@ COPY files/ /var/www/html/
 
 RUN chmod -R a+rX /var/www/html \
     && mkdir -p var/cache var/log /data /run/php \
+      /etc/nginx/ssl-certificates /etc/nginx/basic-auth /etc/nginx/cloudflare \
+      /home/clp/htdocs/app/files/public/.well-known/acme-challenge \
     && COMPOSER_ALLOW_SUPERUSER=1 composer dump-autoload --optimize --no-dev --no-scripts --no-plugins \
     && chmod +x bin/console bin/clpctl \
     && chown -R www-data:www-data var /data /run/php
