@@ -95,8 +95,9 @@ fi
 rm -f /tmp/clp-tz.out /tmp/clp-tz.err /tmp/clp-seed-timezones.php
 
 # Seed vhost templates so site creation works (e.g. "Generic" template).
-# Prefer bundled clone from https://github.com/cloudpanel-io/vhost-templates (baked into image at /opt/vhost-templates).
-# Falls back to local flat files in files/resources/nginx/vhost_template/.
+# Uses the official https://github.com/cloudpanel-io/vhost-templates repo baked into
+# the image at /opt/vhost-templates, selecting the directory matching APP_VHOST_DIRECTORY
+# from .env (e.g. v2-http3). Idempotent; replaces outdated system templates on upgrade.
 cat > /tmp/clp-seed-vhost-templates.php <<'PHP'
 <?php
 require 'vendor/autoload.php';
@@ -105,13 +106,28 @@ $k->boot();
 $em = $k->getContainer()->get('doctrine')->getManager();
 $repo = $em->getRepository(App\Entity\VhostTemplate::class);
 
-function upsertTemplate($em, $repo, string $name, string $content, array $meta): bool {
-    $existing = $repo->findOneBy(['name' => $name]);
-    if ($existing) {
-        return false;
+function parseTemplateFile(string $path): array {
+    $raw = file_get_contents($path);
+    $meta = [];
+    $content = $raw;
+    $lines = preg_split("/\r?\n/", $raw);
+    if (isset($lines[0]) && str_starts_with(trim($lines[0]), '#{')) {
+        $meta = json_decode(trim(substr(trim($lines[0]), 1)), true) ?: [];
+        array_shift($lines);
+        $content = ltrim(implode("\n", $lines), "\n");
+    } elseif (preg_match('/^#\s*(\{.*\})\s*$/m', $raw, $m)) {
+        $meta = json_decode($m[1], true) ?: [];
+        $content = ltrim(preg_replace('/^#\s*\{.*\}\s*$/m', '', $raw, 1), "\n");
     }
-    $tpl = new App\Entity\VhostTemplate();
-    $tpl->setName($name);
+    return [$meta, $content];
+}
+
+function upsertTemplate($em, $repo, string $name, string $content, array $meta): bool {
+    $tpl = $repo->findOneBy(['name' => $name]);
+    if (!$tpl) {
+        $tpl = new App\Entity\VhostTemplate();
+        $tpl->setName($name);
+    }
     $tpl->setTemplate($content);
     $tpl->setRootDirectory($meta['rootDirectory'] ?? null);
     $tpl->setPhpVersion($meta['phpVersion'] ?? null);
@@ -123,9 +139,27 @@ function upsertTemplate($em, $repo, string $name, string $content, array $meta):
     return true;
 }
 
+// Determine which directory of the vhost-templates repo the app expects.
+$dirName = $_SERVER['APP_VHOST_DIRECTORY'] ?? $_ENV['APP_VHOST_DIRECTORY'] ?? getenv('APP_VHOST_DIRECTORY') ?: '';
+if (!$dirName && is_file('/var/www/html/.env')) {
+    if (preg_match("/^APP_VHOST_DIRECTORY\s*=\s*'?([^'\r\n]+)'?/m", file_get_contents('/var/www/html/.env'), $m)) {
+        $dirName = trim($m[1]);
+    }
+}
+$candidates = [];
+if ($dirName !== '') {
+    $candidates[] = '/opt/vhost-templates/v' . ltrim($dirName, 'v');
+}
+$candidates[] = '/opt/vhost-templates/v2-http3';
+$candidates[] = '/opt/vhost-templates/v2';
+$bundled = null;
+foreach ($candidates as $c) {
+    if (is_dir($c)) { $bundled = $c; break; }
+}
+
 $seeded = 0;
-$bundled = '/opt/vhost-templates/v2';
-if (is_dir($bundled)) {
+if ($bundled) {
+    $templates = [];
     foreach (scandir($bundled) as $app) {
         if ($app === '.' || $app === '..') continue;
         $appDir = $bundled . '/' . $app;
@@ -134,46 +168,42 @@ if (is_dir($bundled)) {
             if ($file === '.' || $file === '..') continue;
             $path = $appDir . '/' . $file;
             if (!is_file($path)) continue;
-            $raw = file_get_contents($path);
-            $meta = [];
-            $content = $raw;
-            $lines = preg_split("/\r?\n/", $raw);
-            if (isset($lines[0]) && str_starts_with(trim($lines[0]), '#{')) {
-                $meta = json_decode(trim(substr(trim($lines[0]), 1)), true) ?: [];
-                array_shift($lines);
-                $content = ltrim(implode("\n", $lines), "\n");
-            } elseif (preg_match('/^#\s*(\{.*\})\s*$/m', $raw, $m)) {
-                $meta = json_decode($m[1], true) ?: [];
-                $content = ltrim(preg_replace('/^#\s*\{.*\}\s*$/m', '', $raw, 1), "\n");
+            $templates[$file] = parseTemplateFile($path);
+        }
+    }
+    if ($templates) {
+        // If existing system templates came from a different repo directory, replace them.
+        $existingSystem = $em->createQuery(
+            'SELECT t FROM App\Entity\VhostTemplate t WHERE t.type = :type'
+        )->setParameter('type', App\Entity\VhostTemplate::TYPE_SYSTEM)->getResult();
+        $existingNames = array_map(fn($t) => $t->getName(), $existingSystem);
+        $missing = array_diff(array_keys($templates), $existingNames);
+        if (count($missing) >= 5 || count($existingSystem) === 0) {
+            foreach ($existingSystem as $t) {
+                $em->remove($t);
             }
-            $name = $file;
-            if (upsertTemplate($em, $repo, $name, $content, $meta)) {
-                $seeded++;
-                echo "seeded:$name\n";
-            }
+            $em->flush();
+            $missing = array_keys($templates);
+        }
+        foreach ($missing as $name) {
+            [$meta, $content] = $templates[$name];
+            upsertTemplate($em, $repo, $name, $content, $meta);
+            $seeded++;
+            echo "seeded:$name\n";
         }
     }
 }
 
-// Fallback: flat local templates (resources/nginx/vhost_template/*.conf-like files with metadata)
+// Fallback: flat local templates (resources/nginx/vhost_template/ with JSON metadata header)
 $flat = '/var/www/html/resources/nginx/vhost_template';
-if (is_dir($flat)) {
+if ($seeded === 0 && is_dir($flat)) {
     foreach (scandir($flat) as $file) {
         if ($file === '.' || $file === '..') continue;
         $path = $flat . '/' . $file;
         if (!is_file($path)) continue;
-        $raw = file_get_contents($path);
-        $meta = [];
-        $content = $raw;
-        $lines = preg_split("/\r?\n/", $raw);
-        if (isset($lines[0]) && str_starts_with(trim($lines[0]), '#{')) {
-            $meta = json_decode(trim(substr(trim($lines[0]), 1)), true) ?: [];
-            array_shift($lines);
-            $content = ltrim(implode("\n", $lines), "\n");
-        }
+        [$meta, $content] = parseTemplateFile($path);
         $name = $meta['name'] ?? ucfirst($file);
-        // Only seed known site-creation templates from flat dir; skip infra templates like redirect/custom-domain
-        if (!in_array($name, ['Generic', 'Static', 'Nodejs', 'Python', 'ReverseProxy', 'Wordpress', 'WordPress'], true)) {
+        if (!in_array($name, ['Generic', 'Static', 'Nodejs', 'Python', 'ReverseProxy', 'WordPress'], true)) {
             continue;
         }
         if (upsertTemplate($em, $repo, $name, $content, $meta)) {
