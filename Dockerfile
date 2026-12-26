@@ -1,8 +1,9 @@
 # CloudPanel v2 Symfony app (cloned from /home/clp/htdocs/app)
 # Single-container image: nginx + PHP-FPM + SQLite app DB.
-# Installs all PHP versions from the official CloudPanel repository (same as install.sh).
+# Installs all PHP versions and nginx 1.30 (with QUIC/HTTP3 support for
+# CloudPanel vhost templates) from the official CloudPanel repository.
 # Build: docker build -t clp-app:local .
-# Run:   docker compose up -d   (http://localhost:8080)
+# Run:   docker compose up -d   (UI on http://localhost:3080, sites on 80/443)
 
 FROM php:8.1-fpm-bookworm
 
@@ -11,7 +12,7 @@ ARG CLOUDPANEL_PHP_VERSIONS="7.1 7.2 7.3 7.4 8.0 8.1 8.2 8.3 8.4 8.5"
 RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
-      nginx ca-certificates curl git unzip sqlite3 gnupg procps netcat-openbsd redis-server \
+      ca-certificates curl git unzip sqlite3 gnupg procps netcat-openbsd redis-server \
       libicu-dev libzip-dev libpng-dev libjpeg62-turbo-dev libfreetype6-dev \
       libxml2-dev libxslt1-dev libonig-dev libsqlite3-dev; \
     docker-php-ext-configure gd --with-freetype --with-jpeg; \
@@ -26,11 +27,13 @@ RUN set -eux; \
     curl -fsSL "https://${ORIGIN}/key.gpg" | gpg --yes --dearmor -o /etc/apt/trusted.gpg.d/cloudpanel-keyring.gpg; \
     { \
       echo "deb https://${ORIGIN}/ bookworm main"; \
+      echo "deb https://${ORIGIN}/ bookworm nginx"; \
       for v in $CLOUDPANEL_PHP_VERSIONS; do echo "deb https://${ORIGIN}/ bookworm php-${v}"; done; \
       echo "deb https://${ORIGIN}/ bookworm varnish-7"; \
     } > /etc/apt/sources.list.d/cloudpanel.list; \
     printf 'Package: *\nPin: origin %s\nPin-Priority: 1000\n' "$ORIGIN" > /etc/apt/preferences.d/00packages.cloudpanel.io.pref; \
     apt-get update; \
+    apt-get install -y --no-install-recommends nginx; \
     for v in $CLOUDPANEL_PHP_VERSIONS; do \
       PKGS="php${v}-cli php${v}-fpm php${v}-common php${v}-curl php${v}-mbstring php${v}-xml php${v}-zip php${v}-intl php${v}-gd php${v}-mysql php${v}-bcmath php${v}-soap php${v}-xsl php${v}-sqlite3"; \
       if [ "$v" != "8.5" ]; then PKGS="$PKGS php${v}-opcache"; fi; \
@@ -53,10 +56,13 @@ ARG VHOST_TEMPLATES_REF=master
 RUN git clone --depth 1 --branch "$VHOST_TEMPLATES_REF" "$VHOST_TEMPLATES_REPO" /opt/vhost-templates \
     && rm -rf /opt/vhost-templates/.git
 
+# Site directories are owned by their site user (mode 770/750), so nginx
+# workers must run as root (php-fpm already runs as root in this image).
 RUN rm -f /etc/nginx/sites-enabled/default \
     && ln -s /etc/nginx/sites-available/clp /etc/nginx/sites-enabled/clp \
     && sed -i 's/\r$//' /usr/local/bin/clp-entrypoint /usr/bin/sudo /usr/bin/systemctl \
     && chmod +x /usr/local/bin/clp-entrypoint /usr/bin/sudo /usr/bin/systemctl \
+    && sed -i 's/^user www-data;/user root;/' /etc/nginx/nginx.conf \
     && { echo '[global]'; echo 'daemonize = no'; echo ''; echo '[www]'; echo 'user = root'; echo 'group = root'; echo 'clear_env = no'; } > /usr/local/etc/php-fpm.d/zz-clp.conf \
     && sed -i '/^;clear_env = no/s/^;//' /usr/local/etc/php-fpm.d/www.conf
 
@@ -75,8 +81,9 @@ ENV APP_ENV=prod \
     APP_DEBUG=false \
     APP_VERSION='2.5.4' \
     DATABASE_URL=sqlite:////data/db.sq3 \
-    CLP_LISTEN_PORT=80
+    CLP_LISTEN_PORT=3080
 
-EXPOSE 80
+# 3080 = CloudPanel UI, 80/443 = hosted sites
+EXPOSE 3080 80 443
 VOLUME ["/data"]
 ENTRYPOINT ["/usr/local/bin/clp-entrypoint"]

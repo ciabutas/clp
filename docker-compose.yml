@@ -5,8 +5,11 @@ services:
     container_name: clp-app
     restart: unless-stopped
     ports:
-      - "${CLP_HTTP_PORT:-8080}:80"
+      - "${CLP_HTTP_PORT:-3080}:3080"
+      - "${CLP_SITE_HTTP_PORT:-80}:80"
+      - "${CLP_SITE_HTTPS_PORT:-443}:443"
     environment:
+      CLP_LISTEN_PORT: 3080
       APP_ENV: prod
       APP_DEBUG: "false"
       APP_SECRET: "${APP_SECRET:-change-me-to-a-random-secret}"
@@ -26,7 +29,7 @@ services:
       mariadb:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1/ >/dev/null || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3080/ >/dev/null || exit 1"]
       interval: 30s
       timeout: 5s
       retries: 3

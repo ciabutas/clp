@@ -13,6 +13,7 @@ services:
         limits:
           memory: 4096M
     environment:
+      - CLP_LISTEN_PORT=3080
       - APP_DEBUG=false
       - APP_ENV=prod
       - APP_SECRET=change-me-to-a-random-secret
@@ -31,8 +32,14 @@ services:
     labels:
       icon: https://yt.c4.lt/clp/files/public/assets/images/logo-icon.svg
     ports:
-      - target: 80
+      - target: 3080
         published: "3080"
+        protocol: tcp
+      - target: 80
+        published: "80"
+        protocol: tcp
+      - target: 443
+        published: "443"
         protocol: tcp
     restart: unless-stopped
     volumes:
@@ -63,9 +70,15 @@ services:
           description:
             en_US: Initial admin timezone (e.g. UTC)
       ports:
+        - container: "3080"
+          description:
+            en_US: CloudPanel Web UI (open http://<host>:3080)
         - container: "80"
           description:
-            en_US: Web UI HTTP port (open http://<host>:3080)
+            en_US: Hosted sites HTTP / ACME HTTP-01 challenges
+        - container: "443"
+          description:
+            en_US: Hosted sites HTTPS
       volumes:
         - container: /data
           description:

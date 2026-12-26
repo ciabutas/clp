@@ -267,8 +267,9 @@ fi
 # Console commands may have warmed cache; ensure ownership for php-fpm (www-data).
 chown -R www-data:www-data /var/www/html/var /data /run/php 2>/dev/null || true
 
-# Allow host port customization for the container's nginx listener.
-sed -i "s/listen 80 default_server;/listen ${CLP_LISTEN_PORT:-80} default_server;/" \
+# Panel vhost listens on its own port inside the container (3080 by default),
+# leaving container ports 80/443 free for CloudPanel-generated site vhosts.
+sed -i -E "s/listen [0-9]+ default_server;/listen ${CLP_LISTEN_PORT:-3080} default_server;/" \
   /etc/nginx/sites-available/clp
 
 echo "[clp] Starting php-fpm and nginx..."

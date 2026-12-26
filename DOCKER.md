@@ -10,7 +10,7 @@ Containerizes the cloned Symfony app (`files/`) with nginx + PHP 8.1-FPM and a p
 cd /home/c4-yt/htdocs/yt.c4.lt/clp
 docker compose up -d --build
 ```
-Open `http://localhost:8080/` (redirects to `/login`).
+Open `http://localhost:3080/` (redirects to `/login`). CloudPanel's nginx listens on container port `3080` for the UI; container ports `80`/`443` are left free for CloudPanel-generated site vhosts (including ACME HTTP-01 challenges).
 
 On **first boot with an empty data volume**, the container creates a clean DB (no pre-seeded users/data). Set admin env vars before first start so you can log in:
 
@@ -31,7 +31,10 @@ docker compose exec cloudpanel php bin/console user:reset:password --userName='a
 Environment variables (set in `docker-compose.yml` or passed before `docker compose up`):
 | Variable | Default | Purpose |
 |---|---|---|
-| `CLP_HTTP_PORT` | `8080` | Host port mapped to container port 80 |
+| `CLP_HTTP_PORT` | `3080` | Host port mapped to container port 3080 (CloudPanel UI) |
+| `CLP_SITE_HTTP_PORT` | `80` | Host port mapped to container port 80 (sites / ACME HTTP-01) |
+| `CLP_SITE_HTTPS_PORT` | `443` | Host port mapped to container port 443 (sites HTTPS) |
+| `CLP_LISTEN_PORT` | `3080` | Port CloudPanel's UI vhost listens on inside the container |
 | `APP_ENV` | `prod` | Symfony environment |
 | `APP_DEBUG` | `false` | Symfony debug |
 | `APP_SECRET` | auto-generate on first boot if default/empty | Symfony secret (persisted to `/data/app.secret`) |
@@ -60,7 +63,7 @@ docker compose exec -T cloudpanel cat /data/db.sq3 > clp-db-backup.sq3
 ```
 
 ## CasaOS / ZimaOS install
-`casaos-compose.yml` includes the `x-casaos` metadata (icon, category, architectures, port map, volume/env descriptions). In CasaOS choose **Apps → + → Install Custom App** and import this file (or set `image:` to your registry's built image). It uses the same `clp-data` volume and exposes port `8080`.
+`casaos-compose.yml` includes the `x-casaos` metadata (icon, category, architectures, port map, volume/env descriptions). In CasaOS choose **Apps → + → Install Custom App** and import this file (or set `image:` to your registry's built image). It uses the same `clp-data` volume and maps `3080` (UI), `80` and `443` (sites).
 
 ## Building images via CI
 - `.github/workflows/docker-build.yml`: builds `linux/amd64,linux/arm64` on push/PR and pushes to `ghcr.io/<owner>/<repo>` (uses `GITHUB_TOKEN`, no extra secrets needed). Set repo variable `DOCKER_PLATFORMS` to limit architectures.
@@ -69,6 +72,7 @@ docker compose exec -T cloudpanel cat /data/db.sq3 > clp-db-backup.sq3
 Push a `v*` tag (e.g. `v2.5.4`) to produce versioned image tags; every push also updates `latest`.
 
 ## Notes
-- This runs the web application/UI only; CloudPanel's host-management features (nginx vhost generation, system users, MySQL management, firewall, Let's Encrypt, etc.) call system binaries and are meant for the native install (`install.sh`).
+- Site creation, nginx vhost generation, system users and Let's Encrypt work inside the container (nginx 1.30 from CloudPanel's repo + shims for `sudo`/`systemctl`), provided host ports 80/443 are published to the container and not occupied by a native CloudPanel install. Security → Firewall (UFW) is native-host only and has no effect in Docker — open/publish ports at the Docker/CasaOS level instead.
 - If you rebuild after changing `files/`, run `docker compose up -d --build`; the DB volume is preserved.
-- To run on a different host port: `CLP_HTTP_PORT=8081 docker compose up -d`.
+- To run the UI on a different host port: `CLP_HTTP_PORT=3081 docker compose up -d`.
+- CLI commands need `SUDO_USER=root` to load the full command set: `docker compose exec -e SUDO_USER=root cloudpanel /var/www/html/bin/clpctl user:reset:password --userName=admin --password='NewPass!'`.
