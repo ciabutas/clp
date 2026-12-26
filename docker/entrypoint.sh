@@ -17,6 +17,7 @@ fi
 export APP_SECRET
 
 DB_URL="${DATABASE_URL:-sqlite:////data/db.sq3}"
+export DATABASE_URL="$DB_URL"
 
 # Preserve app defaults required by Symfony container params.
 APP_VERSION_EFFECTIVE="${APP_VERSION:-}"
@@ -57,13 +58,13 @@ esac
 
 if [ "$DB_NEEDS_INIT" = "1" ]; then
   # Fresh install: create schema from entities, then mark migrations as executed.
-  su -s /bin/sh www-data -c "cd /var/www/html && php bin/console doctrine:schema:create --no-interaction --env=${APP_ENV:-prod}"
-  su -s /bin/sh www-data -c "cd /var/www/html && php bin/console doctrine:migrations:sync-metadata-storage --no-interaction --env=${APP_ENV:-prod}" >/dev/null 2>&1 || true
-  su -s /bin/sh www-data -c "cd /var/www/html && php bin/console doctrine:migrations:version --add --all --no-interaction --env=${APP_ENV:-prod}" >/dev/null 2>&1 || true
+  su -s /bin/sh www-data -c "cd /var/www/html && DATABASE_URL='$DB_URL' php bin/console doctrine:schema:create --no-interaction --env=${APP_ENV:-prod}"
+  su -s /bin/sh www-data -c "cd /var/www/html && DATABASE_URL='$DB_URL' php bin/console doctrine:migrations:sync-metadata-storage --no-interaction --env=${APP_ENV:-prod}" >/dev/null 2>&1 || true
+  su -s /bin/sh www-data -c "cd /var/www/html && DATABASE_URL='$DB_URL' php bin/console doctrine:migrations:version --add --all --no-interaction --env=${APP_ENV:-prod}" >/dev/null 2>&1 || true
   echo "[clp] Database schema created."
 else
   # Best-effort migrations for existing DBs (safe when up-to-date).
-  su -s /bin/sh www-data -c "cd /var/www/html && php bin/console doctrine:migrations:migrate --no-interaction --env=${APP_ENV:-prod}" >/dev/null 2>&1 || true
+  su -s /bin/sh www-data -c "cd /var/www/html && DATABASE_URL='$DB_URL' php bin/console doctrine:migrations:migrate --no-interaction --env=${APP_ENV:-prod}" >/dev/null 2>&1 || true
 fi
 
 # Ensure timezones exist (fixtures bundle is dev/test only; admin creation form needs them).
@@ -85,7 +86,7 @@ $em->flush();
 echo 'seeded';
 PHP
 chown www-data:www-data /tmp/clp-seed-timezones.php
-if ! su -s /bin/sh www-data -c 'cd /var/www/html && php /tmp/clp-seed-timezones.php' >/tmp/clp-tz.out 2>/tmp/clp-tz.err; then
+if ! su -s /bin/sh www-data -c "cd /var/www/html && DATABASE_URL='$DB_URL' php /tmp/clp-seed-timezones.php" >/tmp/clp-tz.out 2>/tmp/clp-tz.err; then
   echo "[clp] WARNING: timezone seed/check failed (non-fatal)."
 fi
 if grep -q seeded /tmp/clp-tz.out 2>/dev/null; then
@@ -108,7 +109,7 @@ $em = $k->getContainer()->get('doctrine')->getManager();
 echo (int) $em->getRepository(App\Entity\User::class)->count([]);
 PHP
   chown www-data:www-data /tmp/clp-user-count.php
-  USER_COUNT=$(su -s /bin/sh www-data -c 'cd /var/www/html && php /tmp/clp-user-count.php' 2>/dev/null || echo "")
+  USER_COUNT=$(su -s /bin/sh www-data -c "cd /var/www/html && DATABASE_URL='$DB_URL' php /tmp/clp-user-count.php" 2>/dev/null || echo "")
   rm -f /tmp/clp-user-count.php
   if [ "$USER_COUNT" = "0" ]; then
     SHOULD_BOOTSTRAP_ADMIN=1
@@ -130,6 +131,17 @@ fi
 
 # Console commands may have warmed cache; ensure ownership for php-fpm (www-data).
 chown -R www-data:www-data /var/www/html/var /data /run/php 2>/dev/null || true
+
+# Pass key env vars to php-fpm workers (the master may not inherit them).
+cat >> /usr/local/etc/php-fpm.d/zz-clp.conf <<EOFCONF
+
+env[APP_ENV]="${APP_ENV:-prod}"
+env[APP_DEBUG]="${APP_DEBUG:-false}"
+env[DATABASE_URL]="${DB_URL}"
+env[APP_VERSION]="${APP_VERSION_EFFECTIVE}"
+env[TRUSTED_PROXIES]="${TRUSTED_PROXIES:-127.0.0.1,REMOTE_ADDR}"
+env[TRUSTED_HEADERS]="${TRUSTED_HEADERS:-x-forwarded-for,x-forwarded-host,x-forwarded-proto,x-forwarded-port,x-forwarded-prefix}"
+EOFCONF
 
 # Allow host port customization for the container's nginx listener.
 sed -i "s/listen 80 default_server;/listen ${CLP_LISTEN_PORT:-80} default_server;/" \
