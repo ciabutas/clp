@@ -39,7 +39,7 @@ APP_VHOST_DIRECTORY='${APP_VHOST_DIRECTORY:-2-http3}'
 APP_HTTP3=${APP_HTTP3:-true}
 DATABASE_URL="${DB_URL}"
 TRUSTED_PROXIES=${TRUSTED_PROXIES:-127.0.0.1,REMOTE_ADDR}
-TRUSTED_HEADERS=${TRUSTED_HEADERS:-x-forwarded-for,x-forwarded-host,x-forwarded-proto,x-forwarded-port,x-forwarded-prefix}
+TRUSTED_HEADERS=${TRUSTED_HEADERS:-x-forwarded-for,x-forwarded-proto}
 EOF
 chown www-data:www-data /var/www/html/.env.local
 

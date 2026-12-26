@@ -13,7 +13,7 @@ services:
       APP_VERSION: "2.5.4"
       DATABASE_URL: "sqlite:////data/db.sq3"
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1,REMOTE_ADDR}
-      TRUSTED_HEADERS: ${TRUSTED_HEADERS:-x-forwarded-for,x-forwarded-host,x-forwarded-proto,x-forwarded-port,x-forwarded-prefix}
+      TRUSTED_HEADERS: ${TRUSTED_HEADERS:-x-forwarded-for,x-forwarded-proto}
       CLP_ADMIN_USER: ${CLP_ADMIN_USER:-}
       CLP_ADMIN_EMAIL: ${CLP_ADMIN_EMAIL:-}
       CLP_ADMIN_PASSWORD: ${CLP_ADMIN_PASSWORD:-}
