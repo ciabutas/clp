@@ -27,7 +27,7 @@ class PhpVersionValidator extends ConstraintValidator
     private function getPhpVersions(): array
     {
         $phpVersions = [];
-        foreach (new \DirectoryIterator(self::PHP_DIRECTORY) as $fileInfo) {
+        if (false === is_dir(self::PHP_DIRECTORY)) { return []; } foreach (new \DirectoryIterator(self::PHP_DIRECTORY) as $fileInfo) {
             if (false === $fileInfo->isDot()) {
                 $phpVersion = $fileInfo->getBasename();
                 if (true === is_float($phpVersion + 0)) {

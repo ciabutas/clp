@@ -1,0 +1,4 @@
+docker/entrypoint.sh text eol=lf
+docker/sudo-shim.sh text eol=lf
+docker/nginx.conf text eol=lf
+docker/php.ini text eol=lf

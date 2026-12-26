@@ -19,12 +19,16 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 COPY docker/nginx.conf /etc/nginx/sites-available/clp
 COPY docker/php.ini /usr/local/etc/php/conf.d/99-clp.ini
 COPY docker/entrypoint.sh /usr/local/bin/clp-entrypoint
+COPY docker/sudo-shim.sh /usr/bin/sudo
 
 RUN rm -f /etc/nginx/sites-enabled/default \
     && ln -s /etc/nginx/sites-available/clp /etc/nginx/sites-enabled/clp \
-    && chmod +x /usr/local/bin/clp-entrypoint \
+    && sed -i 's/\r$//' /usr/local/bin/clp-entrypoint /usr/bin/sudo \
+    && chmod +x /usr/local/bin/clp-entrypoint /usr/bin/sudo \
     && { echo '[global]'; echo 'daemonize = no'; echo ''; echo '[www]'; echo 'clear_env = no'; } > /usr/local/etc/php-fpm.d/zz-clp.conf \
-    && sed -i '/^;clear_env = no/s/^;//' /usr/local/etc/php-fpm.d/www.conf
+    && sed -i '/^;clear_env = no/s/^;//' /usr/local/etc/php-fpm.d/www.conf \
+    && PHP_VER="$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')" \
+    && mkdir -p "/etc/php/${PHP_VER}/fpm/pool.d" "/etc/php/${PHP_VER}/cli"
 
 WORKDIR /var/www/html
 COPY files/ /var/www/html/
