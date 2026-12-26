@@ -58,8 +58,8 @@ RUN git clone --depth 1 --branch "$VHOST_TEMPLATES_REF" "$VHOST_TEMPLATES_REPO" 
 
 # Site directories are owned by their site user (mode 770/750), so nginx
 # workers must run as root (php-fpm already runs as root in this image).
-RUN rm -f /etc/nginx/sites-enabled/default \
-    && ln -s /etc/nginx/sites-available/clp /etc/nginx/sites-enabled/clp \
+RUN rm -f /etc/nginx/sites-enabled/default /etc/nginx/sites-enabled/clp /etc/nginx/sites-enabled/clp.conf \
+    && ln -s /etc/nginx/sites-available/clp /etc/nginx/sites-enabled/clp.conf \
     && sed -i 's/\r$//' /usr/local/bin/clp-entrypoint /usr/bin/sudo /usr/bin/systemctl \
     && chmod +x /usr/local/bin/clp-entrypoint /usr/bin/sudo /usr/bin/systemctl \
     && sed -i 's/^user www-data;/user root;/' /etc/nginx/nginx.conf \

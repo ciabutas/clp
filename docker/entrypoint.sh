@@ -269,8 +269,12 @@ chown -R www-data:www-data /var/www/html/var /data /run/php 2>/dev/null || true
 
 # Panel vhost listens on its own port inside the container (3080 by default),
 # leaving container ports 80/443 free for CloudPanel-generated site vhosts.
+# CloudPanel's nginx.conf includes /etc/nginx/sites-enabled/*.conf, so the
+# panel symlink must end in .conf or nginx will not load it.
 sed -i -E "s/listen [0-9]+ default_server;/listen ${CLP_LISTEN_PORT:-3080} default_server;/" \
   /etc/nginx/sites-available/clp
+rm -f /etc/nginx/sites-enabled/clp
+ln -sf /etc/nginx/sites-available/clp /etc/nginx/sites-enabled/clp.conf
 
 echo "[clp] Starting php-fpm and nginx..."
 # The panel runs as root in the container (same privilege as CloudPanel's sudo commands on a host).
