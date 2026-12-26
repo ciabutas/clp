@@ -46,4 +46,21 @@ $out = str_replace(
     ],
     $out
 );
+// File IDs are the path relative to the site user's home. The original code
+// removes the first two path segments (/home/<user>); remove the real number
+// of segments instead, because /home is a symlink to /data/state/home.
+$homeSegmentCount = "count(explode('/', trim(realpath(sprintf('/home/%s', \$this->user)), '/')))";
+$out = str_replace(
+    [
+        "\$id = implode('/', array_slice(\$realPath, 2, count(\$realPath)));",
+        '$id = implode("\57", array_slice($realPath, 2, count($realPath)));',
+        "\$path = array_slice(\$path, 2, count(\$path));",
+    ],
+    [
+        "\$id = implode('/', array_slice(\$realPath, " . $homeSegmentCount . '));',
+        '$id = implode(\'/\', array_slice($realPath, ' . $homeSegmentCount . '));',
+        "\$path = array_slice(\$path, " . $homeSegmentCount . ');',
+    ],
+    $out
+);
 file_put_contents($file, $out);
