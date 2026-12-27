@@ -51,6 +51,7 @@ COPY docker/sudo-shim.sh /usr/bin/sudo
 COPY docker/systemctl-shim.sh /usr/bin/systemctl
 COPY docker/sync-users.sh /usr/local/bin/clp-sync-users
 COPY docker/patch-file-manager.php /tmp/patch-file-manager.php
+COPY docker/patch-log-paths.php /tmp/patch-log-paths.php
 
 # Bake official CloudPanel vhost templates (used by site creation: Generic, WordPress, etc.)
 ARG VHOST_TEMPLATES_REPO=https://github.com/cloudpanel-io/vhost-templates.git
@@ -74,7 +75,11 @@ COPY files/ /var/www/html/
 RUN php /tmp/patch-file-manager.php /var/www/html/public/file-manager/index.php \
     && php /tmp/patch-file-manager.php /var/www/html/public/file-manager/backend.php \
     && php /tmp/patch-file-manager.php /var/www/html/public/file-manager/src/File/Manager.php \
-    && rm -f /tmp/patch-file-manager.php \
+    && php /tmp/patch-log-paths.php \
+      /var/www/html/src/Site/Nginx/Vhost/Processor/NginxAccessLog.php \
+      /var/www/html/src/Site/Nginx/Vhost/Processor/NginxErrorLog.php \
+      /var/www/html/src/Site/Nginx/Vhost/Processor/PhpErrorLog.php \
+    && rm -f /tmp/patch-file-manager.php /tmp/patch-log-paths.php \
     && chmod -R a+rX /var/www/html \
     && mkdir -p var/cache var/log var/sessions /data /run/php \
       /etc/nginx/ssl-certificates /etc/nginx/basic-auth /etc/nginx/cloudflare \
