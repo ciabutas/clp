@@ -27,6 +27,10 @@ services:
       - CLP_ADMIN_FIRST_NAME=Admin
       - CLP_ADMIN_LAST_NAME=User
       - CLP_ADMIN_TIMEZONE=UTC
+      - CLP_MYSQL_HOST=clp-mariadb
+      - CLP_MYSQL_PORT=3306
+      - CLP_MYSQL_USER=root
+      - CLP_MYSQL_PASSWORD=clp_root_change_me
     hostname: clp-app
     image: ghcr.io/ciabutas/clp:latest
     labels:
@@ -69,6 +73,18 @@ services:
         - container: CLP_ADMIN_TIMEZONE
           description:
             en_US: Initial admin timezone (e.g. UTC)
+        - container: CLP_MYSQL_HOST
+          description:
+            en_US: MariaDB host for site databases (default clp-mariadb)
+        - container: CLP_MYSQL_PORT
+          description:
+            en_US: MariaDB port for site databases (default 3306)
+        - container: CLP_MYSQL_USER
+          description:
+            en_US: MariaDB admin user CloudPanel uses to create site databases (default root)
+        - container: CLP_MYSQL_PASSWORD
+          description:
+            en_US: MariaDB admin password; must match MYSQL_ROOT_PASSWORD (default clp_root_change_me)
       ports:
         - container: "3080"
           description:

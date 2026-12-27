@@ -23,6 +23,10 @@ services:
       CLP_ADMIN_FIRST_NAME: ${CLP_ADMIN_FIRST_NAME:-Admin}
       CLP_ADMIN_LAST_NAME: ${CLP_ADMIN_LAST_NAME:-User}
       CLP_ADMIN_TIMEZONE: ${CLP_ADMIN_TIMEZONE:-UTC}
+      CLP_MYSQL_HOST: clp-mariadb
+      CLP_MYSQL_PORT: 3306
+      CLP_MYSQL_USER: root
+      CLP_MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-clp_root_change_me}
     volumes:
       - clp-data:/data
     depends_on:

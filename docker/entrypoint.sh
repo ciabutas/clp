@@ -316,6 +316,48 @@ if [ "$SHOULD_BOOTSTRAP_ADMIN" = "1" ] && [ -n "${CLP_ADMIN_USER:-}" ] && [ -n "
   fi
 fi
 
+# Point CloudPanel's active database server at the MariaDB container.
+# On a native host this row is 127.0.0.1; in Docker MariaDB runs in clp-mariadb.
+cat > /tmp/clp-sync-db-server.php <<'PHP'
+<?php
+require 'vendor/autoload.php';
+$secret = getenv('APP_SECRET') ?: '';
+$_ENV['APP_SECRET'] = $secret;
+putenv('APP_SECRET=' . $secret);
+$host = getenv('CLP_MYSQL_HOST') ?: 'clp-mariadb';
+$port = (int) (getenv('CLP_MYSQL_PORT') ?: 3306);
+$user = getenv('CLP_MYSQL_USER') ?: 'root';
+$pass = getenv('CLP_MYSQL_PASSWORD');
+if ($pass === false || $pass === '') { $pass = 'clp_root_change_me'; }
+$k = new App\Kernel($_SERVER['APP_ENV'] ?? $_ENV['APP_ENV'] ?? 'prod', (bool) ($_SERVER['APP_DEBUG'] ?? $_ENV['APP_DEBUG'] ?? false));
+$k->boot();
+$em = $k->getContainer()->get('doctrine')->getManager();
+$repo = $em->getRepository(App\Entity\DatabaseServer::class);
+$server = $repo->findOneBy(['isActive' => true]) ?: $repo->findOneBy([], ['id' => 'ASC']);
+if ($server) {
+    $changed = $server->getHost() !== $host || (int) $server->getPort() !== $port || $server->getUserName() !== $user;
+    $server->setHost($host);
+    $server->setPort($port);
+    $server->setUserName($user);
+    $server->setPassword(App\Service\Crypto::encrypt($pass));
+    $server->setEngine('MariaDB');
+    $server->setVersion('10.11');
+    $server->setIsActive(true);
+    $server->setIsDefault(true);
+    $em->flush();
+    if ($changed) { echo "updated:$host:$port:$user\n"; }
+}
+PHP
+if ! runuser -u www-data -- env DATABASE_URL="$DB_URL" APP_ENV="${APP_ENV:-prod}" APP_DEBUG="${APP_DEBUG:-false}" APP_SECRET="$APP_SECRET" \
+    CLP_MYSQL_HOST="${CLP_MYSQL_HOST:-clp-mariadb}" CLP_MYSQL_PORT="${CLP_MYSQL_PORT:-3306}" \
+    CLP_MYSQL_USER="${CLP_MYSQL_USER:-root}" CLP_MYSQL_PASSWORD="${CLP_MYSQL_PASSWORD:-clp_root_change_me}" \
+    php /tmp/clp-sync-db-server.php >/tmp/clp-dbs.out 2>/tmp/clp-dbs.err; then
+  echo "[clp] WARNING: database server sync failed (non-fatal)."
+  head -5 /tmp/clp-dbs.err 2>/dev/null
+fi
+grep -q '^updated:' /tmp/clp-dbs.out 2>/dev/null && echo "[clp] Database server set to ${CLP_MYSQL_HOST:-clp-mariadb}."
+rm -f /tmp/clp-dbs.out /tmp/clp-dbs.err /tmp/clp-sync-db-server.php
+
 # Console commands may have warmed cache; ensure ownership for php-fpm (www-data).
 # Do not chown /data/state: it holds site homes with their own owners.
 chown -R www-data:www-data /var/www/html/var /run/php 2>/dev/null || true
