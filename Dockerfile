@@ -8,6 +8,7 @@
 FROM php:8.1-fpm-bookworm
 
 ARG CLOUDPANEL_PHP_VERSIONS="7.1 7.2 7.3 7.4 8.0 8.1 8.2 8.3 8.4 8.5"
+ARG SURY_PHP_VERSION="5.6"
 
 RUN set -eux; \
     apt-get update; \
@@ -32,6 +33,9 @@ RUN set -eux; \
       echo "deb https://${ORIGIN}/ bookworm varnish-7"; \
     } > /etc/apt/sources.list.d/cloudpanel.list; \
     printf 'Package: *\nPin: origin %s\nPin-Priority: 1000\n' "$ORIGIN" > /etc/apt/preferences.d/00packages.cloudpanel.io.pref; \
+    curl -fsSL https://packages.sury.org/php/apt.gpg -o /etc/apt/trusted.gpg.d/sury-php.gpg; \
+    echo "deb https://packages.sury.org/php/ bookworm main" > /etc/apt/sources.list.d/sury-php.list; \
+    printf 'Package: php-common\nPin: origin packages.sury.org\nPin-Priority: 1100\n' > /etc/apt/preferences.d/01-php-common.pref; \
     apt-get update; \
     apt-get install -y --no-install-recommends nginx; \
     for v in $CLOUDPANEL_PHP_VERSIONS; do \
@@ -39,6 +43,15 @@ RUN set -eux; \
       if [ "$v" != "8.5" ]; then PKGS="$PKGS php${v}-opcache"; fi; \
       apt-get install -y --no-install-recommends $PKGS; \
     done; \
+    apt-get install -y --no-install-recommends \
+      php${SURY_PHP_VERSION}-cli php${SURY_PHP_VERSION}-fpm php${SURY_PHP_VERSION}-common \
+      php${SURY_PHP_VERSION}-curl php${SURY_PHP_VERSION}-mbstring php${SURY_PHP_VERSION}-xml \
+      php${SURY_PHP_VERSION}-zip php${SURY_PHP_VERSION}-intl php${SURY_PHP_VERSION}-gd \
+      php${SURY_PHP_VERSION}-mysql php${SURY_PHP_VERSION}-bcmath php${SURY_PHP_VERSION}-soap \
+      php${SURY_PHP_VERSION}-xsl php${SURY_PHP_VERSION}-sqlite3 php${SURY_PHP_VERSION}-opcache; \
+    rm -f /etc/php/${SURY_PHP_VERSION}/fpm/pool.d/www.conf; \
+    printf '[default]\nlisten = 127.0.0.1:10000\nuser = www-data\ngroup = www-data\nlisten.allowed_clients = 127.0.0.1\npm = ondemand\npm.max_children = 250\npm.process_idle_timeout = 10s\npm.max_requests = 200\nlisten.backlog = 65535\npm.status_path = /status\nrequest_terminate_timeout = 7200s\nrlimit_files = 131072\nrlimit_core = unlimited\ncatch_workers_output = yes\n' > /etc/php/${SURY_PHP_VERSION}/fpm/pool.d/default.conf; \
+    printf '[global]\nemergency_restart_threshold = 10\nemergency_restart_interval = 1m\nprocess_control_timeout = 10s\nrlimit_files = 131072\nrlimit_core = 0\n' > /etc/php/${SURY_PHP_VERSION}/fpm/pool.d/global.conf; \
     apt-get install -y --no-install-recommends varnish; \
     rm -rf /var/lib/apt/lists/*
 
