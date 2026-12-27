@@ -17,7 +17,7 @@ RUN set -eux; \
       libxml2-dev libxslt1-dev libonig-dev libsqlite3-dev; \
     docker-php-ext-configure gd --with-freetype --with-jpeg; \
     docker-php-ext-install -j"$(nproc)" \
-        pdo_mysql pdo_sqlite intl zip bcmath gd exif pcntl soap xsl opcache; \
+        mysqli pdo_mysql pdo_sqlite intl zip bcmath gd exif pcntl soap xsl opcache; \
     if [ "$(dpkg --print-architecture)" = "arm64" ]; then \
       ORIGIN="d2xpdm4jldf31f.cloudfront.net"; \
     else \
@@ -52,6 +52,7 @@ COPY docker/systemctl-shim.sh /usr/bin/systemctl
 COPY docker/sync-users.sh /usr/local/bin/clp-sync-users
 COPY docker/patch-file-manager.php /tmp/patch-file-manager.php
 COPY docker/patch-log-paths.php /tmp/patch-log-paths.php
+COPY docker/patch-phpmyadmin.php /tmp/patch-phpmyadmin.php
 
 # Bake official CloudPanel vhost templates (used by site creation: Generic, WordPress, etc.)
 ARG VHOST_TEMPLATES_REPO=https://github.com/cloudpanel-io/vhost-templates.git
@@ -79,7 +80,12 @@ RUN php /tmp/patch-file-manager.php /var/www/html/public/file-manager/index.php 
       /var/www/html/src/Site/Nginx/Vhost/Processor/NginxAccessLog.php \
       /var/www/html/src/Site/Nginx/Vhost/Processor/NginxErrorLog.php \
       /var/www/html/src/Site/Nginx/Vhost/Processor/PhpErrorLog.php \
-    && rm -f /tmp/patch-file-manager.php /tmp/patch-log-paths.php \
+    && php /tmp/patch-phpmyadmin.php /var/www/html/src/Controller/Frontend/SitesController.php \
+    && rm -f /tmp/patch-file-manager.php /tmp/patch-log-paths.php /tmp/patch-phpmyadmin.php \
+    && mkdir -p /var/www/html/public/phpmyadmin/tmp \
+    && chown www-data:www-data /var/www/html/public/phpmyadmin/tmp \
+    && chown root:root /var/www/html/public/phpmyadmin/config.inc.php \
+    && chmod 644 /var/www/html/public/phpmyadmin/config.inc.php \
     && chmod -R a+rX /var/www/html \
     && mkdir -p var/cache var/log var/sessions /data /run/php \
       /etc/nginx/ssl-certificates /etc/nginx/basic-auth /etc/nginx/cloudflare \

@@ -21,8 +21,8 @@ $cfg['ShowCreateDb'] = false;
 
 $myIp = $_SERVER['REMOTE_ADDR'] ?? '';
 $host = $_SERVER['HTTP_HOST'] ?? '';
-$signonUrl = sprintf('https://%s/phpmyadmin/login.php', $host);
-$logoutUrl = sprintf('https://%s/pma/logout', $host);
+$signonUrl = sprintf('//%s/phpmyadmin/login.php', $host);
+$logoutUrl = sprintf('//%s/pma/logout', $host);
 $hideDatabases = ['information_schema', 'sys', 'performance_schema', 'innodb'];
 /**
  * Servers configuration
