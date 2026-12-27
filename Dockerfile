@@ -9,6 +9,7 @@ FROM php:8.1-fpm-bookworm
 
 ARG CLOUDPANEL_PHP_VERSIONS="7.1 7.2 7.3 7.4 8.0 8.1 8.2 8.3 8.4 8.5"
 ARG SURY_PHP_VERSION="5.6"
+ARG SURY_REPO_URL="https://packages.sury.org/php"
 
 RUN set -eux; \
     apt-get update; \
@@ -33,9 +34,10 @@ RUN set -eux; \
       echo "deb https://${ORIGIN}/ bookworm varnish-7"; \
     } > /etc/apt/sources.list.d/cloudpanel.list; \
     printf 'Package: *\nPin: origin %s\nPin-Priority: 1000\n' "$ORIGIN" > /etc/apt/preferences.d/00packages.cloudpanel.io.pref; \
-    curl -fsSL https://packages.sury.org/php/apt.gpg -o /etc/apt/trusted.gpg.d/sury-php.gpg; \
-    echo "deb https://packages.sury.org/php/ bookworm main" > /etc/apt/sources.list.d/sury-php.list; \
-    printf 'Package: php-common\nPin: origin packages.sury.org\nPin-Priority: 1100\n' > /etc/apt/preferences.d/01-php-common.pref; \
+    SURY_BASE="${SURY_REPO_URL%/}"; \
+    curl -fsSL "$SURY_BASE/apt.gpg" -o /etc/apt/trusted.gpg.d/sury-php.gpg; \
+    echo "deb $SURY_BASE bookworm main" > /etc/apt/sources.list.d/sury-php.list; \
+    printf 'Package: php-common\nPin: release o=deb.sury.org\nPin-Priority: 1100\n' > /etc/apt/preferences.d/01-php-common.pref; \
     apt-get update; \
     apt-get install -y --no-install-recommends nginx; \
     for v in $CLOUDPANEL_PHP_VERSIONS; do \

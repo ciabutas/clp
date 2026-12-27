@@ -30,6 +30,14 @@
 #   CLOUDPANEL_REPO_URL        - override base URL (used for every arch)
 #   CLOUDPANEL_REPO_COMPONENTS - components to mirror (default: stable CloudPanel components)
 #   MIRROR_INCLUDE_DBGSYM=1    - also download -dbgsym/-dbg debug packages
+#   SURY_REPO_URL              - Sury PHP repo base URL (default https://packages.sury.org/php)
+#   SURY_PACKAGE_PATTERN       - regex of Sury packages to mirror (default php-common + php5.6-*)
+#   MIRROR_SURY=0              - skip mirroring the Sury PHP repo
+#
+# The Sury PHP repo (used for PHP 5.6 in the Docker image) is mirrored into
+# DEST_DIR/sury/<arch>/ with the same layout (dists/, pool/, apt.gpg):
+#   ./mirror-repo.sh cloudpanel-repo auto bookworm
+#   docker build --build-arg SURY_REPO_URL=http://<mirror>/sury/amd64 .
 
 set -e
 
@@ -46,6 +54,13 @@ done
 [ ${#DEB_ARCHS[@]} -gt 0 ] || { echo "ERROR: no architecture specified" >&2; exit 1; }
 
 CLOUDPANEL_REPO_COMPONENTS="${CLOUDPANEL_REPO_COMPONENTS:-main nginx php-7.1 php-7.2 php-7.3 php-7.4 php-8.0 php-8.1 php-8.2 php-8.3 php-8.4 php-8.5 proftpd varnish-7}"
+
+# Sury PHP repo (PHP 5.6 for the Docker image). Only the PHP 5.6 packages and
+# php-common are mirrored; the other Sury PHP versions are not needed.
+SURY_REPO_URL="${SURY_REPO_URL:-https://packages.sury.org/php}"
+SURY_CODENAME="${SURY_CODENAME:-$CODENAME}"
+SURY_PACKAGE_PATTERN="${SURY_PACKAGE_PATTERN:-^(php-common|php5[.]6-.*)$}"
+MIRROR_SURY="${MIRROR_SURY:-1}"
 
 for CMD in curl gzip awk; do
   command -v "$CMD" >/dev/null 2>&1 || { echo "ERROR: $CMD is required" >&2; exit 1; }
@@ -190,13 +205,100 @@ for A in "${DEB_ARCHS[@]}"; do
   echo "Done arch $A: $TOTAL packages in $MIRROR_DIR"
 done
 
+SURY_GRAND_TOTAL=0
+if [ "$MIRROR_SURY" = "1" ]; then
+  for A in "${DEB_ARCHS[@]}"; do
+    MIRROR_DIR="$DEST_DIR/sury/$A"
+    BASE_URL="${SURY_REPO_URL%/}"
+    mkdir -p "$MIRROR_DIR"
+    [ -w "$MIRROR_DIR" ] || { echo "ERROR: $MIRROR_DIR is not writable by $(id -un)." >&2; exit 1; }
+
+    echo "Mirroring $BASE_URL ($SURY_CODENAME/$A) into $MIRROR_DIR"
+    DIST_DIR="$MIRROR_DIR/dists/$SURY_CODENAME"
+    LIST_FILE="$MIRROR_DIR/.deb-list"
+    mkdir -p "$DIST_DIR"
+    : > "$LIST_FILE"
+
+    fetch "apt.gpg"
+
+    RELEASE_FILE=""
+    for CANDIDATE in "InRelease" "Release"; do
+      if fetch "dists/$SURY_CODENAME/$CANDIDATE"; then
+        RELEASE_FILE="$CANDIDATE"
+        break
+      fi
+    done
+    [ -n "$RELEASE_FILE" ] || { echo "ERROR: No InRelease/Release found at $BASE_URL/dists/$SURY_CODENAME/" >&2; exit 1; }
+    [ "$RELEASE_FILE" = "InRelease" ] && fetch "dists/$SURY_CODENAME/Release.gpg" || true
+
+    REPO_COMPONENTS=$(awk -F': *' '$1=="Components"{print $2; exit}' "$DIST_DIR/$RELEASE_FILE")
+    ARCHS=$(awk -F': *' '$1=="Architectures"{print $2; exit}' "$DIST_DIR/$RELEASE_FILE")
+    [ -n "$REPO_COMPONENTS" ] || REPO_COMPONENTS="main"
+    if [ -n "$ARCHS" ] && ! echo "$ARCHS" | tr ' ' '\n' | grep -qx "$A"; then
+      echo "ERROR: $BASE_URL does not publish architecture $A (available: $ARCHS)" >&2
+      exit 1
+    fi
+
+    for COMP in $REPO_COMPONENTS; do
+      BIN_DIR="dists/$SURY_CODENAME/$COMP/binary-$A"
+      PACKAGES_FILE=""
+      for CANDIDATE in "Packages.gz" "Packages"; do
+        if fetch "$BIN_DIR/$CANDIDATE"; then
+          PACKAGES_FILE="$CANDIDATE"
+          break
+        fi
+      done
+      [ -n "$PACKAGES_FILE" ] || { echo "WARNING: No Packages index for $COMP/$A" >&2; continue; }
+
+      echo "  index: $COMP ($A) ($PACKAGES_FILE, filter: $SURY_PACKAGE_PATTERN)"
+      if [ "$PACKAGES_FILE" = "Packages.gz" ]; then
+        gzip -dc "$DIST_DIR/$COMP/binary-$A/Packages.gz"
+      else
+        cat "$DIST_DIR/$COMP/binary-$A/Packages"
+      fi | awk -v pat="$SURY_PACKAGE_PATTERN" '
+        BEGIN { RS = ""; FS = "\n" }
+        {
+          name = ""; file = "";
+          for (i = 1; i <= NF; i++) {
+            if ($i ~ /^Package: /) name = substr($i, 10);
+            if ($i ~ /^Filename: /) file = substr($i, 11);
+          }
+          if (name ~ pat && file != "") print file;
+        }' >> "$LIST_FILE"
+    done
+
+    sort -u "$LIST_FILE" -o "$LIST_FILE"
+    if [ "${MIRROR_INCLUDE_DBGSYM:-0}" != "1" ]; then
+      grep -v -- '-dbgsym_\|-dbg_' "$LIST_FILE" > "$LIST_FILE.filtered" || true
+      mv "$LIST_FILE.filtered" "$LIST_FILE"
+    fi
+    TOTAL=$(grep -c . "$LIST_FILE" || true)
+    echo "Downloading $TOTAL package files for $A..."
+    COUNT=0
+    while IFS= read -r REL; do
+      [ -n "$REL" ] || continue
+      COUNT=$((COUNT + 1))
+      printf "  [%d/%d] %s\n" "$COUNT" "$TOTAL" "$REL"
+      fetch "$REL"
+    done < "$LIST_FILE"
+
+    chmod -R a+rX "$MIRROR_DIR"
+    SURY_GRAND_TOTAL=$((SURY_GRAND_TOTAL + TOTAL))
+    echo "Done Sury arch $A: $TOTAL packages in $MIRROR_DIR"
+  done
+fi
+
 chmod -R a+rX "$DEST_DIR"
 
-echo "Done. Mirrors ($GRAND_TOTAL packages total):"
+echo "Done. Mirrors ($GRAND_TOTAL CloudPanel + $SURY_GRAND_TOTAL Sury PHP packages total):"
 for A in "${DEB_ARCHS[@]}"; do
   echo "  $DEST_DIR/$A/"
+  [ "$MIRROR_SURY" = "1" ] && echo "  $DEST_DIR/sury/$A/"
 done
 echo ""
 echo "Use one mirror per arch with install.sh (apt picks the arch it needs):"
 echo "  CLOUDPANEL_REPO_ORIGIN=\"file://$DEST_DIR/amd64,file://$DEST_DIR/arm64\" ./install.sh"
 echo "or serve each DEST_DIR/<arch> over HTTP and pass both URLs as fallbacks."
+echo ""
+echo "For Docker builds, point SURY_REPO_URL at the Sury mirror for your arch:"
+echo "  docker build --build-arg SURY_REPO_URL=http://<mirror>/sury/amd64 ."
